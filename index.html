@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MatchLedger • Reconciliation</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;color:#182745;font:14px system-ui,sans-serif}
+header{background:#11213e;color:white}
+nav,main{width:min(1120px,93%);margin:auto}
+nav,.bar,section,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{height:72px;font-size:20px;letter-spacing:-.7px}
+nav svg{width:32px}nav span{margin-left:auto;color:#bfcee5;font-size:13px;letter-spacing:0}
+main{padding:38px 0}
+h1{margin:4px 0;font-size:clamp(25px,4vw,34px);letter-spacing:-1.3px}
+p,small,footer{color:#586985;margin:6px 0}
+.space{margin-right:auto}
+button,select,input,a{background:white;color:inherit;border:1px solid #d6ddeb;border-radius:8px;font:inherit;padding:10px 14px;text-decoration:none;max-width:100%}
+button,select,a{cursor:pointer;font-weight:550}
+button:hover,a:hover,tbody tr:hover{background:#eff4ff}
+.primary,.active{background:#2756cf;color:white;border-color:#2756cf}
+.primary:hover,.active:hover{background:#193eaa}
+section,article,dialog{background:white;border-radius:15px;border:1px solid #dee4ee;box-shadow:0 3px 8px #24365b05}
+section{margin:26px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:22px 0}
+section div{padding:0 24px;border-right:1px solid #e4e9f1;color:#536681;font-weight:500}
+section strong{display:block;margin-top:6px;color:#172846;font-size:25px;letter-spacing:-.8px;overflow-wrap:anywhere}
+section div:nth-child(2) strong{color:#00815f}
+section div:nth-child(3) strong,#error{color:#b94c14}
+article .bar{padding:18px}
+.bar button{white-space:nowrap}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+td,th{padding:15px 20px;border-top:1px solid #e8edf5;white-space:nowrap}
+th{font-size:12px;background:#f8fafd;color:#536681}
+td small{display:block;margin-top:3px}
+td button{border:none;color:#2756cf;padding:4px;background:transparent}
+tbody tr{cursor:pointer}
+em{display:inline-block;font:600 12px system-ui;padding:5px 9px;border-radius:6px;background:#def7ef;color:#05684d}
+.warn{background:#fff0dc;color:#9e460e}
+footer{padding:12px 20px;font-size:13px}
+dialog{color:inherit;width:min(440px,94%);padding:25px;overflow-wrap:anywhere}
+dialog::backdrop{background:#0d1e4066}
+dialog p{padding:9px 0;border-bottom:1px solid #eee}
+dialog b{float:right;color:#172846}
+@media(max-width:760px){section{grid-template-columns:1fr 1fr;row-gap:20px}section div{padding:0 12px}section strong{font-size:21px}main{padding:20px 0}article .bar{gap:5px;padding:12px}button,select,a{padding:9px;font-size:13px}nav span{display:none}}
+</style>
+<header><nav><svg viewBox="0 0 32 32" fill="none" stroke="#61e4c1" stroke-width="3"><path d="M2 7h19M2 15h12M2 23h8M15 21l5 5L31 12"/></svg><b>MatchLedger</b><span>Procurement &nbsp; / &nbsp; Accounts payable</span></nav></header>
+<main>
+<div class="bar"><div class="space"><h1>Invoice reconciliation</h1><p>Compare orders, goods receipts and invoices line by line.</p></div>
+<a href="/sample.csv">↓ Sample CSV</a><button id="upload">Import CSV</button><button class="primary" id="join">＋ Match 3 files</button><input type="file" hidden id="file" accept=".csv"></div>
+<p id="error" role="alert"></p>
+<section><div>Invoice lines<strong></strong></div><div>Matched<strong></strong></div><div>Needs review<strong></strong></div><div>Excess billed¹<strong></strong></div></section>
+<article>
+<div class="bar"><select id="batch" aria-label="Batch" class="space"></select>
+<button class="active" data-mode="All">All</button><button data-mode="Review">Needs review</button><button data-mode="Matched">Matched</button>
+<input id="search" type="search" aria-label="Search" placeholder="Search vendor, ID or SKU"></div>
+<div class="scroll"><table><thead><tr><th>Invoice / PO</th><th>Vendor / SKU</th><th>Billed</th><th>Variance</th><th>Match result</th><th>Details</th></tr></thead><tbody></tbody></table></div>
+<footer><span id="count" class="space"></span><button id="export">↓ Export filtered CSV</button></footer></article>
+<p>¹ Sum of positive line variances across the selected batch. All amounts are in INR before tax.</p>
+</main>
+<dialog id="sources"><form>
+<button type="button" style="float:right" onclick="this.closest('dialog').close()">Close</button>
+<h2>Match 3 files</h2>
+<p>Select UTF-8 CSV files. Use the column order shown below.</p>
+<label>Purchase orders<br><small>vendor,po,sku,ordered,po_price</small><br><input required type="file" name="orders" accept=".csv"></label><br><br>
+<label>Goods receipts<br><small>po,sku,received</small><br><input required type="file" name="receipts" accept=".csv"></label><br><br>
+<label>Invoices<br><small>invoice,vendor,po,sku,billed,billed_price</small><br><input required type="file" name="invoices" accept=".csv"></label>
+<p role="alert" id="problem"></p>
+<button class="primary">Reconcile batch</button></form></dialog>
+<dialog id="detail"><button style="float:right" onclick="this.parentNode.close()">Close</button><h2></h2><div></div></dialog>
+<script>
+const $=s=>document.querySelector(s), money=n=>(n/100).toLocaleString('en-IN',{style:'currency',currency:'INR'});
+let rows=[], visible=[], mode='All';
+async function api(path,options){
+ const response=await fetch('/api/batches'+path,options), data=await response.json();
+ if(!response.ok) throw Error(data.detail);
+ return data;
+}
+function showError(e){$('#error').textContent=e.message}
+async function load(id){
+ const data=await api('/'+id);
+ if($('#batch').value!==String(id))return;
+ rows=data;
+ $('#search').value='';
+ $('[data-mode="All"]').click();
+ const flagged=rows.filter(r=>r.issues.length).length;
+ const stats=[rows.length,rows.length-flagged,flagged,money(rows.reduce((a,r)=>a+Math.max(0,r.variance),0))];
+ document.querySelectorAll('strong').forEach((el,i)=>el.textContent=stats[i]);
+}
+async function refresh(id){
+ const list=await api('');
+ $('#batch').replaceChildren(...list.map(b=>new Option('Batch #'+b.id+' · '+b.created+' UTC',b.id)),new Option('Sample batch',0));
+ $('#batch').value=id??list[0]?.id??0;
+ await load($('#batch').value);
+}
+$('#batch').onchange=e=>load(e.target.value).catch(showError);
+$('#join').onclick=()=>$('#sources').showModal();
+$('form').onsubmit=async e=>{
+ e.preventDefault();
+ const form=e.currentTarget, data={};
+ e.submitter.disabled=true;
+ $('#problem').textContent='';
+ try{
+  for(const [name,file] of new FormData(form)) data[name]=await file.text();
+  const batch=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  $('#sources').close();form.reset();$('#error').textContent='';
+  await refresh(batch.id);
+ }catch(err){$('#problem').textContent=err.message}
+ finally{e.submitter.disabled=false}
+};
+$('#upload').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ e.target.value=''; $('#error').textContent='';
+ try{
+  const batch=await api('',{method:'POST',headers:{'Content-Type':'text/csv'},body:file});
+  await refresh(batch.id);
+ }catch(err){showError(err)}
+};
+function add(parent,tag,value){
+ const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+}
+function details(r){
+ $('#detail h2').textContent=r.invoice;
+ const box=$('#detail div');box.replaceChildren();
+ add(box,'small',[r.vendor,r.po,r.sku].join(' · '));
+ for(const [label,value] of Object.entries({'Ordered':r.ordered,'Received':r.received,'Billed':r.billed,'Order unit price':money(r.price),'Invoice unit price':money(r.rate),'Expected amount':money(r.expected),'Invoice total':money(r.total),'Variance':money(r.variance)})){
+  add(add(box,'p',label),'b',value);
+ }
+ add(box,'h3',r.issues.join(' · ')||'Matched');
+ add(box,'small','Expected = lowest of ordered, received and billed quantities × order unit price.');
+ $('#detail').showModal();
+}
+function render(){
+ const term=$('#search').value.trim().toLowerCase();
+ visible=rows.filter(r=>(mode==='All'||mode===(r.issues.length?'Review':'Matched'))&&[r.invoice,r.vendor,r.po,r.sku].join(' ').toLowerCase().includes(term));
+ $('tbody').replaceChildren();
+ for(const r of visible){
+  const tr=$('tbody').insertRow();
+  add(add(tr,'td',r.invoice),'small',r.po);
+  add(add(tr,'td',r.vendor),'small',r.sku);
+  add(tr,'td',money(r.total));add(tr,'td',money(r.variance));
+  add(tr.insertCell(),'em',r.issues.join(' · ')||'Matched').className=r.issues.length?'warn':'';
+  add(tr.insertCell(),'button','View →');
+  tr.onclick=()=>details(r);
+ }
+ $('#count').textContent=visible.length+' of '+rows.length+' lines';
+ $('#export').disabled=!visible.length;
+}
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.onclick=()=>{
+ $('.active').classList.remove('active');btn.classList.add('active');mode=btn.dataset.mode;render();
+});
+$('#search').oninput=render;
+$('#export').onclick=()=>{
+ const quote=v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
+ const lines=visible.map(r=>[r.invoice,r.vendor,r.po,r.sku].map(quote).concat([r.total,r.expected,r.variance].map(n=>(n/100).toFixed(2)),quote(r.issues.join(' | ')||'Matched')).join(','));
+ lines.unshift('invoice,vendor,po,sku,billed_inr,expected_inr,variance_inr,result');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));
+ a.download='reconciliation.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+refresh().catch(showError);
+</script></html>

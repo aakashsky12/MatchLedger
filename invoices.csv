@@ -1,0 +1,9 @@
+invoice,vendor,po,sku,billed,billed_price
+INV-1048,Konkan Packaging,PO-802,Carton M,500,32
+INV-1047,Vertex Electronics,PO-801,USB hub,18,875
+INV-1046,Sahyadri Metals,PO-800,Steel bracket,120,152.50
+INV-1045,Beacon Office,PO-799,Desk lamp,25,1120
+INV-1045,Beacon Office,PO-799,LED bulb,25,98
+INV-1044,Lotus Textiles,PO-798,Cotton roll,80,560
+INV-1043,Delta Works,PO-797,Valve,32,1240
+INV-1042,Orbit Print,PO-796,Label sheet,250,22
