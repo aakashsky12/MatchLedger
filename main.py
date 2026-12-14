@@ -1,27 +1,121 @@
 import csv
+import hashlib
+import hmac
 import json
 import os
-import sqlite3
-from contextlib import closing
+import secrets
+import shutil
+import subprocess
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from pypdf import PdfReader
+from sqlalchemy import create_engine, text
 
 from matching import documents, reconcile
 
 app = FastAPI(title='MatchLedger')
 ROOT = Path(__file__).parent
-DB = os.getenv('LEDGER_DB', str(ROOT / 'ledger.sqlite3'))
+DATABASE_URL = os.getenv('DATABASE_URL')
+if DATABASE_URL:
+    DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql+psycopg://', 1)
+    DATABASE_URL = DATABASE_URL.replace('postgresql://', 'postgresql+psycopg://', 1) if DATABASE_URL.startswith('postgresql://') else DATABASE_URL
+else:
+    DATABASE_URL = 'sqlite:///' + os.getenv('LEDGER_DB', str(ROOT / 'ledger.sqlite3'))
+engine = create_engine(DATABASE_URL, pool_pre_ping=True,
+                       connect_args={'check_same_thread': False} if DATABASE_URL.startswith('sqlite') else {})
+SECRET = os.getenv('SESSION_SECRET') or 'local-development-only-change-this-before-deploying'
+COOKIE_SECURE = os.getenv('COOKIE_SECURE', 'false').lower() == 'true'
+signer = URLSafeTimedSerializer(SECRET, salt='matchledger-session-v1')
 
 
-def connect():
-    db = sqlite3.connect(DB)
-    db.row_factory = sqlite3.Row
-    db.execute('''CREATE TABLE IF NOT EXISTS batches (
-        id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP, data TEXT
-    )''')
-    return db
+@app.on_event('startup')
+def validate_security_settings():
+    if os.getenv('ENVIRONMENT', 'development').lower() == 'production':
+        if len(SECRET) < 32 or SECRET == 'local-development-only-change-this-before-deploying':
+            raise RuntimeError('Set SESSION_SECRET to a unique random value of at least 32 characters')
+        if not COOKIE_SECURE:
+            raise RuntimeError('Set COOKIE_SECURE=true when running in production over HTTPS')
+
+
+@contextmanager
+def connection(write=False):
+    with engine.begin() as conn:
+        yield conn
+
+
+def init_db():
+    with connection() as db:
+        identity = 'INTEGER PRIMARY KEY AUTOINCREMENT' if DATABASE_URL.startswith('sqlite') else 'BIGSERIAL PRIMARY KEY'
+        db.execute(text(f'''CREATE TABLE IF NOT EXISTS users (
+            id {identity}, email VARCHAR(254) UNIQUE NOT NULL,
+            password_hash VARCHAR(256) NOT NULL,
+            role VARCHAR(24) NOT NULL CHECK(role IN ('admin','reviewer')),
+            created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)'''))
+        batch_id = 'INTEGER PRIMARY KEY AUTOINCREMENT' if DATABASE_URL.startswith('sqlite') else 'BIGSERIAL PRIMARY KEY'
+        db.execute(text(f'''CREATE TABLE IF NOT EXISTS batches (
+            id {batch_id}, created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_by INTEGER REFERENCES users(id), data TEXT NOT NULL)'''))
+        if DATABASE_URL.startswith('sqlite'):
+            columns = {row[1] for row in db.execute(text('PRAGMA table_info(batches)'))}
+        else:
+            columns = {row[0] for row in db.execute(text(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='batches'"))}
+        if 'created_by' not in columns:
+            db.execute(text('ALTER TABLE batches ADD COLUMN created_by INTEGER REFERENCES users(id)'))
+
+
+@app.on_event('startup')
+def startup():
+    init_db()
+
+
+@app.get('/health')
+def health():
+    with connection() as db:
+        db.execute(text('SELECT 1'))
+    return {'status': 'ok'}
+
+
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return salt.hex() + '$' + digest.hex()
+
+
+def password_ok(password, encoded):
+    try:
+        salt_hex, digest_hex = encoded.split('$', 1)
+        candidate = password_hash(password, bytes.fromhex(salt_hex)).split('$', 1)[1]
+        return hmac.compare_digest(candidate, digest_hex)
+    except (ValueError, TypeError):
+        return False
+
+
+def current_user(request: Request):
+    token = request.cookies.get('matchledger_session')
+    if not token:
+        raise HTTPException(401, 'Sign in to continue')
+    try:
+        user_id = signer.loads(token, max_age=60 * 60 * 12)
+    except (BadSignature, SignatureExpired):
+        raise HTTPException(401, 'Your session expired. Sign in again.')
+    with connection() as db:
+        user = db.execute(text('SELECT id,email,role FROM users WHERE id=:id'), {'id': user_id}).mappings().first()
+    if not user:
+        raise HTTPException(401, 'Sign in to continue')
+    return dict(user)
+
+
+def require_admin(request: Request):
+    user = current_user(request)
+    if user['role'] != 'admin':
+        raise HTTPException(403, 'Administrator access is required to import batches')
+    return user
 
 
 @app.get('/')
@@ -34,25 +128,169 @@ def sample():
     return FileResponse(ROOT / 'sample.csv', filename='sample.csv')
 
 
+@app.get('/api/auth/status')
+def auth_status():
+    with connection() as db:
+        count = db.execute(text('SELECT COUNT(*) FROM users')).scalar_one()
+    return {'setup_required': count == 0}
+
+
+@app.post('/api/auth/register', status_code=201)
+async def register(request: Request, response: Response):
+    try:
+        data = await request.json()
+        email, password = data.get('email', '').strip().lower(), data.get('password', '')
+    except Exception:
+        raise HTTPException(400, 'Send email and password')
+    if len(email) > 254 or '@' not in email or len(password) < 10 or len(password) > 256:
+        raise HTTPException(422, 'Enter a valid email and a password of 10–256 characters')
+    with connection() as db:
+        count = db.execute(text('SELECT COUNT(*) FROM users')).scalar_one()
+        if count:
+            raise HTTPException(403, 'Initial setup is complete. Ask an administrator to create your account.')
+        role = 'admin' if count == 0 else 'reviewer'
+        try:
+            result = db.execute(text('INSERT INTO users(email,password_hash,role) VALUES(:email,:hash,:role) RETURNING id'),
+                                {'email': email, 'hash': password_hash(password), 'role': role})
+            user_id = result.scalar_one()
+        except Exception as error:
+            if 'unique' in str(error).lower() or 'duplicate' in str(error).lower():
+                raise HTTPException(409, 'An account with this email already exists')
+            raise
+    response.set_cookie('matchledger_session', signer.dumps(user_id), httponly=True,
+                        secure=COOKIE_SECURE, samesite='strict', max_age=43200, path='/')
+    return {'email': email, 'role': role}
+
+
+@app.post('/api/users', status_code=201)
+async def create_user(request: Request):
+    require_admin(request)
+    try:
+        data = await request.json()
+        email, password = data.get('email', '').strip().lower(), data.get('password', '')
+        role = data.get('role', 'reviewer')
+    except Exception:
+        raise HTTPException(400, 'Send email, password and role')
+    if len(email) > 254 or '@' not in email or len(password) < 10 or len(password) > 256 or role not in ('admin','reviewer'):
+        raise HTTPException(422, 'Enter a valid email, a password of 10–256 characters and a supported role')
+    with connection() as db:
+        try:
+            db.execute(text('INSERT INTO users(email,password_hash,role) VALUES(:email,:hash,:role)'),
+                       {'email': email, 'hash': password_hash(password), 'role': role})
+        except Exception as error:
+            if 'unique' in str(error).lower() or 'duplicate' in str(error).lower():
+                raise HTTPException(409, 'An account with this email already exists')
+            raise
+    return {'email': email, 'role': role}
+
+
+@app.post('/api/auth/login')
+async def login(request: Request, response: Response):
+    try:
+        data = await request.json()
+        email, password = data.get('email', '').strip().lower(), data.get('password', '')
+    except Exception:
+        raise HTTPException(400, 'Send email and password')
+    with connection() as db:
+        user = db.execute(text('SELECT id,email,password_hash,role FROM users WHERE email=:email'), {'email': email}).mappings().first()
+    if not user or not password_ok(password, user['password_hash']):
+        raise HTTPException(401, 'Email or password is incorrect')
+    response.set_cookie('matchledger_session', signer.dumps(user['id']), httponly=True,
+                        secure=COOKIE_SECURE, samesite='strict', max_age=43200, path='/')
+    return {'email': user['email'], 'role': user['role']}
+
+
+@app.post('/api/auth/logout', status_code=204)
+def logout(response: Response):
+    response.delete_cookie('matchledger_session', path='/')
+
+
+@app.get('/api/auth/me')
+def whoami(request: Request):
+    return current_user(request)
+
+
 @app.get('/api/batches')
-def history():
-    with closing(connect()) as db:
-        return [dict(row) for row in db.execute('SELECT id,created FROM batches ORDER BY id DESC')]
+def history(request: Request):
+    current_user(request)
+    with connection() as db:
+        result = db.execute(text('SELECT id,created FROM batches ORDER BY id DESC')).mappings()
+        return [dict(row) for row in result]
+
+
+@app.get('/api/analytics')
+def analytics(request: Request):
+    current_user(request)
+    with connection() as db:
+        batches = db.execute(text('SELECT id,created,data FROM batches ORDER BY id DESC')).mappings().all()
+    lines = [line for item in batches for line in json.loads(item['data'])]
+    flagged = [line for line in lines if line['issues']]
+    totals = {}
+    for item in batches:
+        month = str(item['created'])[:7]
+        group = totals.setdefault(month, {'month': month, 'batches': 0, 'lines': 0, 'exceptions': 0, 'variance': 0})
+        group['batches'] += 1
+        data = json.loads(item['data'])
+        group['lines'] += len(data)
+        group['exceptions'] += sum(bool(line['issues']) for line in data)
+        group['variance'] += sum(max(0, line['variance']) for line in data)
+    return {'batches': len(batches), 'lines': len(lines), 'exceptions': len(flagged),
+            'excess_billed_paise': sum(max(0, line['variance']) for line in lines),
+            'by_month': list(reversed(list(totals.values())))}
+
+
+@app.post('/api/documents/extract')
+async def extract_pdf(request: Request):
+    current_user(request)
+    if 'application/pdf' not in request.headers.get('content-type', ''):
+        raise HTTPException(415, 'Upload a PDF document')
+    data = await request.body()
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(413, 'PDF must be under 8 MB')
+    if not data.startswith(b'%PDF-'):
+        raise HTTPException(422, 'File is not a valid PDF')
+    try:
+        reader = PdfReader(__import__('io').BytesIO(data), strict=True)
+        if len(reader.pages) > 5:
+            raise HTTPException(422, 'PDF must have five pages or fewer')
+        extracted = '\n'.join(page.extract_text() or '' for page in reader.pages).strip()
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(422, 'Could not read this PDF. Try exporting it again.')
+    if len(extracted) < 30:
+        if not shutil.which('pdftoppm') or not shutil.which('tesseract'):
+            raise HTTPException(422, 'No readable text found. Install Poppler and Tesseract OCR for scanned PDFs.')
+        with tempfile.TemporaryDirectory(prefix='matchledger-') as folder:
+            pdf = Path(folder) / 'source.pdf'
+            pdf.write_bytes(data)
+            render = subprocess.run(['pdftoppm','-f','1','-l','5','-r','160','-png',str(pdf),str(Path(folder)/'page')],
+                                    capture_output=True, timeout=30)
+            if render.returncode:
+                raise HTTPException(422, 'Could not render scanned PDF pages')
+            for image in sorted(Path(folder).glob('page-*.png')):
+                result = subprocess.run(['tesseract',str(image),'stdout'],capture_output=True,text=True,timeout=25)
+                if result.returncode == 0:
+                    extracted += '\n' + result.stdout
+    return {'text': extracted[:40000], 'review_required': True,
+            'message': 'Check the extracted text against the original invoice before using it.'}
 
 
 @app.get('/api/batches/{number}')
-def batch(number: int):
+def batch(number: int, request: Request):
+    current_user(request)
     if number == 0:
         return reconcile((ROOT / 'sample.csv').read_text())
-    with closing(connect()) as db:
-        row = db.execute('SELECT data FROM batches WHERE id=?', (number,)).fetchone()
-        if not row:
-            raise HTTPException(404, 'Unknown batch')
-        return json.loads(row['data'])
+    with connection() as db:
+        row = db.execute(text('SELECT data FROM batches WHERE id=:id'), {'id': number}).mappings().first()
+    if not row:
+        raise HTTPException(404, 'Unknown batch')
+    return json.loads(row['data'])
 
 
 @app.post('/api/batches', status_code=201)
 async def upload(request: Request):
+    user = require_admin(request)
     kind = request.headers.get('content-type', '').split(';')[0]
     if kind not in ('text/csv', 'application/json'):
         raise HTTPException(415, 'Send CSV or a JSON object with three CSV strings')
@@ -73,6 +311,8 @@ async def upload(request: Request):
             rows = reconcile(source)
     except (ValueError, csv.Error) as error:
         raise HTTPException(422, str(error)) from error
-    with closing(connect()) as db, db:
-        number = db.execute('INSERT INTO batches(data) VALUES (?)', (json.dumps(rows),)).lastrowid
+    with connection() as db:
+        result = db.execute(text('INSERT INTO batches(created_by,data) VALUES(:user,:data) RETURNING id'),
+                            {'user': user['id'], 'data': json.dumps(rows)})
+        number = result.scalar_one()
     return {'id': number}

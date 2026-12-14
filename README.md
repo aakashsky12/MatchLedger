@@ -1,40 +1,82 @@
 # MatchLedger
 
-A local purchase reconciliation dashboard built with FastAPI, SQLite and vanilla JavaScript. Compare the quantities and prices on purchase orders, receipts and invoices, then export exceptions for review.
+MatchLedger reconciles purchase orders, goods receipts and supplier invoices, then gives accounts payable a review queue for quantity and price exceptions. The app is built with FastAPI, SQLAlchemy, PostgreSQL or SQLite, and a responsive HTML dashboard.
 
-## Run on Windows
+## Start locally
 
-From the extracted project directory with Python 3.11 or 3.12 installed, run in PowerShell
+Python 3.11 or newer is recommended. In PowerShell:
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m unittest -v
-.\.venv\Scripts\python.exe -m uvicorn main:app
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload
 ```
 
-Open http://127.0.0.1:8000 in a browser. API documentation is at /docs.
-On Linux or macOS use python3 to create the environment and .venv/bin/python for the remaining commands.
+On Linux or macOS, use `python3 -m venv .venv`, then `.venv/bin/pip install -r requirements.txt` and `.venv/bin/uvicorn main:app --reload`.
 
-## Demo in one minute
+Open http://127.0.0.1:8000. On first launch, create the administrator account. SQLite stores local data in `ledger.sqlite3`. API documentation is at `/docs` and health status is at `/health`.
 
-1. Select **Needs review**. The sample has eight lines, three exceptions and ₹4,660 excess billed.
-2. Open INV-1048. The supplier billed for 500 cartons at ₹32 each. Only 460 arrived, leaving ₹1,280 to investigate.
-3. Search for Konkan and export the filtered results. The top totals cover the full batch.
-4. Download the sample, change received quantity on the first line to 500 and import it. The new batch should have two exceptions and ₹3,380 excess billed. Switch batches to compare.
+## PostgreSQL with Docker
 
-## Match separate documents
+Install Docker Desktop, copy `.env.example` to `.env`, and replace both example secrets with long random values. Then run:
 
-Click **Match 3 files** and select the included orders.csv, receipts.csv and invoices.csv in their respective fields. Click **Reconcile batch** to reproduce the sample. The API also accepts an application/json object at POST /api/batches with keys orders, receipts and invoices, each containing CSV text.
+```sh
+docker compose up --build -d
+```
 
-Matching uses case-insensitive PO and SKU pairs. Each order line can have multiple receipts, which are summed. Missing receipts count as zero. Unknown references, mismatched vendors and duplicate order or invoice lines reject the whole batch. Only invoiced lines appear in the report. The 500 KiB limit applies to the full request.
+Open http://localhost:8000 and create the first administrator. PostgreSQL data persists in the `matchledger-data` volume. Set `COOKIE_SECURE=true` when serving over HTTPS. Keep `.env` private and back up the database volume.
 
-## Data model and scope
+## Accounts and access
 
-Alternatively import one pre-joined UTF-8 CSV using the exact sample header, up to 500 lines and 500 KiB. Each PO/SKU pair must be unique within the file. Consolidate split invoices first. Use whole quantities up to 99,999 and nonnegative INR unit prices up to 999999.99. No tax, returns or cross-batch matching.
+The first account registered becomes the administrator. Open registration then closes. Administrators can create accounts through `POST /api/users`, sending JSON with `email`, `password` and a `role` of `reviewer` or `admin`. Passwords are hashed with scrypt. Sessions use signed, HTTP-only, SameSite cookies that expire after 12 hours. Reviewers can inspect and export reports. Administrators can also import batches and create accounts.
 
-The engine compares billed quantity against each limit and checks exact unit prices. It calculates expected value as the smallest of ordered, received and billed quantities times PO price. Signed variance is invoice total minus expected value. Discounts trigger review too. Calculations use integer paise. A batch is saved only after every row passes validation.
+Example requests to create an administrator and then create a reviewer account:
 
-POST /api/batches accepts a raw text/csv body. GET /api/batches lists saved batches. GET /api/batches/{id} returns line results in paise, with 0 reserved for the sample.
+```sh
+curl -c cookies.txt -X POST http://localhost:8000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@example.com","password":"your-admin-password"}'
+curl -b cookies.txt -X POST http://localhost:8000/api/users \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"reviewer@example.com","password":"use-a-unique-long-password","role":"reviewer"}'
+```
 
-Single-user prototype. Use synthetic data locally. Imported batches remain in ledger.sqlite3 in plaintext. There is no authentication, SAP connection or payment processing.
+## Reconcile files
+
+Choose **Match 3 files** and select `orders.csv`, `receipts.csv` and `invoices.csv` from this repository. Expected headers are:
+
+- Orders: `vendor,po,sku,ordered,po_price`
+- Receipts: `po,sku,received`
+- Invoices: `invoice,vendor,po,sku,billed,billed_price`
+
+PO and SKU matching ignores case. Multiple receipts for a line are summed. The application rejects unknown references, vendor mismatches and duplicate lines. Quantities must be whole numbers. Prices are INR with up to two decimal places. Each batch supports 500 lines and a 500 KiB request.
+
+The app flags billed quantities above the order, billed quantities above received goods, and unit price differences. Expected value uses the smallest of the ordered, received and billed quantities multiplied by the PO unit price. Calculations use integer paise. Discounts are also shown as a variance for review.
+
+Import a pre-joined file instead with the columns shown in `sample.csv`. The sample batch is available from the dashboard.
+
+## PDF text extraction
+
+Sign in, choose **Extract PDF text**, and select an invoice. Searchable PDFs use their embedded text. Scanned PDFs use Tesseract and Poppler when installed. The Docker image includes both. Files must be PDFs under 8 MiB with five pages or fewer. Extracted text is shown for manual review and is not automatically converted into a batch. Check values against the original invoice before relying on OCR output.
+
+## Analytics
+
+The dashboard summarizes all saved batches and shows monthly batch counts, line counts, exception counts and positive variance totals. Export the current filtered invoice lines to CSV.
+
+## API summary
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/auth/status` | Check if initial administrator setup is needed |
+| `POST /api/auth/register` | Create the first administrator |
+| `POST /api/auth/login` and `POST /api/auth/logout` | Sign in or out |
+| `POST /api/users` | Administrator creates an account |
+| `GET /api/batches` | List saved batches |
+| `POST /api/batches` | Import a pre-joined CSV or three CSV strings as JSON |
+| `GET /api/batches/{id}` | Read a batch, with `0` reserved for sample data |
+| `GET /api/analytics` | Aggregate saved batch metrics |
+| `POST /api/documents/extract` | Extract searchable or OCR text from a PDF |
+
+## Scope and deployment notes
+
+This is a portfolio prototype for a single organization. It has account roles, PostgreSQL support and local document extraction. It does not connect to SAP, send invoices to an external OCR service, or approve payments. Review OCR output and reconciliation exceptions manually. For internet deployment, serve behind HTTPS, set `COOKIE_SECURE=true`, use a strong `SESSION_SECRET`, restrict administrator account creation, and configure database backups and request rate limits at the hosting layer.

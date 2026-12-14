@@ -9,7 +9,7 @@ nav,main{width:min(1120px,93%);margin:auto}
 nav,.bar,section,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 nav{height:72px;font-size:20px;letter-spacing:-.7px}
 nav svg{width:32px}nav span{margin-left:auto;color:#bfcee5;font-size:13px;letter-spacing:0}
-main{padding:38px 0}
+main{padding:38px 0;display:none}
 h1{margin:4px 0;font-size:clamp(25px,4vw,34px);letter-spacing:-1.3px}
 p,small,footer{color:#586985;margin:6px 0}
 .space{margin-right:auto}
@@ -40,13 +40,16 @@ dialog{color:inherit;width:min(440px,94%);padding:25px;overflow-wrap:anywhere}
 dialog::backdrop{background:#0d1e4066}
 dialog p{padding:9px 0;border-bottom:1px solid #eee}
 dialog b{float:right;color:#172846}
+#gate{width:min(520px,92%);margin:52px auto;padding:28px;display:none}#gate form{display:grid;gap:12px}#gate input{width:100%}#analytics{margin:22px 0;padding:20px;background:white;border:1px solid #dee4ee;border-radius:15px}#trend{display:flex;align-items:end;gap:8px;height:120px;margin-top:16px}.barcol{flex:1;min-width:18px;background:#dfe8fc;border-radius:5px 5px 0 0;position:relative}.barcol span{position:absolute;bottom:-23px;left:0;font-size:10px;color:#586985}#user{font-size:12px;color:#bfcee5}#logout{padding:6px 10px}
 @media(max-width:760px){section{grid-template-columns:1fr 1fr;row-gap:20px}section div{padding:0 12px}section strong{font-size:21px}main{padding:20px 0}article .bar{gap:5px;padding:12px}button,select,a{padding:9px;font-size:13px}nav span{display:none}}
 </style>
 <header><nav><svg viewBox="0 0 32 32" fill="none" stroke="#61e4c1" stroke-width="3"><path d="M2 7h19M2 15h12M2 23h8M15 21l5 5L31 12"/></svg><b>MatchLedger</b><span>Procurement &nbsp; / &nbsp; Accounts payable</span></nav></header>
+<section id="gate"><h1>MatchLedger sign in</h1><p id="gate-note">Sign in with your account.</p><form id="auth-form"><label>Email<input required type="email" name="email" autocomplete="username"></label><label>Password<input required type="password" name="password" minlength="10" autocomplete="current-password"></label><button class="primary" id="auth-submit">Sign in</button><p id="auth-error" role="alert"></p></form></section>
 <main>
-<div class="bar"><div class="space"><h1>Invoice reconciliation</h1><p>Compare orders, goods receipts and invoices line by line.</p></div>
-<a href="/sample.csv">↓ Sample CSV</a><button id="upload">Import CSV</button><button class="primary" id="join">＋ Match 3 files</button><input type="file" hidden id="file" accept=".csv"></div>
+<div class="bar"><div class="space"><h1>Invoice reconciliation</h1><p>Compare orders, goods receipts and invoices line by line.</p></div><span id="user"></span><button id="logout">Sign out</button>
+<a href="/sample.csv">↓ Sample CSV</a><button id="upload">Import CSV</button><button class="primary" id="join">＋ Match 3 files</button><input type="file" hidden id="file" accept=".csv"><label id="pdf-label">Extract PDF text <input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden></label></div>
 <p id="error" role="alert"></p>
+<section id="analytics"><div>Across saved batches</div><div id="analytics-summary"></div><div id="trend" aria-label="Monthly exception trend"></div></section>
 <section><div>Invoice lines<strong></strong></div><div>Matched<strong></strong></div><div>Needs review<strong></strong></div><div>Excess billed¹<strong></strong></div></section>
 <article>
 <div class="bar"><select id="batch" aria-label="Batch" class="space"></select>
@@ -65,16 +68,37 @@ dialog b{float:right;color:#172846}
 <label>Invoices<br><small>invoice,vendor,po,sku,billed,billed_price</small><br><input required type="file" name="invoices" accept=".csv"></label>
 <p role="alert" id="problem"></p>
 <button class="primary">Reconcile batch</button></form></dialog>
+<dialog id="pdf-result"><button style="float:right" onclick="this.parentNode.close()">Close</button><h2>Extracted PDF text</h2><p>Check all values against the original before using them.</p><textarea readonly rows="16" style="width:100%;font:13px ui-monospace,monospace"></textarea></dialog>
 <dialog id="detail"><button style="float:right" onclick="this.parentNode.close()">Close</button><h2></h2><div></div></dialog>
 <script>
 const $=s=>document.querySelector(s), money=n=>(n/100).toLocaleString('en-IN',{style:'currency',currency:'INR'});
 let rows=[], visible=[], mode='All';
 async function api(path,options){
- const response=await fetch('/api/batches'+path,options), data=await response.json();
+ const url=path.startsWith('/api/')?path:'/api/batches'+path;
+ const response=await fetch(url,options), data=response.status===204?{}:await response.json();
  if(!response.ok) throw Error(data.detail);
  return data;
 }
 function showError(e){$('#error').textContent=e.message}
+const gate=$('#gate'), main=$('main');let setup=false;
+async function enter(){
+ const state=await api('/api/auth/status');setup=state.setup_required;
+ gate.style.display='block';main.style.display='none';
+ $('#gate-note').textContent=setup?'Create the first administrator account.':'Sign in with your account.';
+ $('#auth-submit').textContent=setup?'Create administrator':'Sign in';
+ $('#auth-form').onsubmit=async e=>{
+  e.preventDefault();const form=new FormData(e.currentTarget);const body={email:form.get('email'),password:form.get('password')};
+  try{await api(setup?'/api/auth/register':'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});location.reload()}
+  catch(err){$('#auth-error').textContent=err.message}
+ };
+}
+$('#logout').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});location.reload()};
+async function loadAnalytics(){
+ const a=await api('/api/analytics');
+ $('#analytics-summary').textContent=`${a.batches} batches · ${a.lines} invoice lines · ${a.exceptions} exceptions · ${money(a.excess_billed_paise)} excess billed`;
+ const max=Math.max(1,...a.by_month.map(x=>x.exceptions));$('#trend').replaceChildren();
+ for(const month of a.by_month.slice(-8)){const bar=document.createElement('div');bar.className='barcol';bar.style.height=Math.max(6,month.exceptions/max*100)+'%';bar.title=`${month.month}: ${month.exceptions} exceptions`;add(bar,'span',month.month);$('#trend').append(bar)}
+}
 async function load(id){
  const data=await api('/'+id);
  if($('#batch').value!==String(id))return;
@@ -113,6 +137,12 @@ $('#file').onchange=async e=>{
  try{
   const batch=await api('',{method:'POST',headers:{'Content-Type':'text/csv'},body:file});
   await refresh(batch.id);
+ }catch(err){showError(err)}
+};
+$('#pdf-file').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{const result=await api('/api/documents/extract',{method:'POST',headers:{'Content-Type':'application/pdf'},body:file});
+  $('#pdf-result textarea').value=result.text;$('#pdf-result').showModal();
  }catch(err){showError(err)}
 };
 function add(parent,tag,value){
@@ -156,5 +186,9 @@ $('#export').onclick=()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));
  a.download='reconciliation.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
-refresh().catch(showError);
+enter().then(()=>api('/api/auth/me')).then(user=>{
+ main.style.display='block';$('#user').textContent=`${user.email} · ${user.role}`;
+ if(user.role!=='admin'){$('#upload').hidden=true;$('#join').hidden=true;}
+ return Promise.all([refresh().catch(showError),loadAnalytics().catch(showError)])
+}).catch(err=>{if(err.message!=='Sign in to continue')showError(err);enter().catch(showError)});
 </script></html>
