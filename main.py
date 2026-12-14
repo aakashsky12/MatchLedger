@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from pypdf import PdfReader
-from sqlalchemy import create_engine, text
+from sqlalchemy import URL, create_engine, text
 
 from matching import documents, reconcile
 
@@ -24,6 +24,15 @@ DATABASE_URL = os.getenv('DATABASE_URL')
 if DATABASE_URL:
     DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql+psycopg://', 1)
     DATABASE_URL = DATABASE_URL.replace('postgresql://', 'postgresql+psycopg://', 1) if DATABASE_URL.startswith('postgresql://') else DATABASE_URL
+elif os.getenv('POSTGRES_HOST'):
+    DATABASE_URL = URL.create(
+        'postgresql+psycopg',
+        username=os.getenv('POSTGRES_USER', 'matchledger'),
+        password=os.getenv('POSTGRES_PASSWORD', ''),
+        host=os.getenv('POSTGRES_HOST'),
+        port=int(os.getenv('POSTGRES_PORT', '5432')),
+        database=os.getenv('POSTGRES_DB', 'matchledger'),
+    ).render_as_string(hide_password=False)
 else:
     DATABASE_URL = 'sqlite:///' + os.getenv('LEDGER_DB', str(ROOT / 'ledger.sqlite3'))
 engine = create_engine(DATABASE_URL, pool_pre_ping=True,

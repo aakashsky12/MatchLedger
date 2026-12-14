@@ -24,7 +24,7 @@ Install Docker Desktop, copy `.env.example` to `.env`, and replace both example 
 docker compose up --build -d
 ```
 
-Open http://localhost:8000 and create the first administrator. PostgreSQL data persists in the `matchledger-data` volume. Set `COOKIE_SECURE=true` when serving over HTTPS. Keep `.env` private and back up the database volume.
+Open http://localhost:8000 and create the first administrator. PostgreSQL data persists in the `matchledger-data` volume. The app builds its connection URL from separate settings, so generated passwords can include punctuation. Set `ENVIRONMENT=production` and `COOKIE_SECURE=true` when serving over HTTPS. Keep `.env` private and back up the database volume.
 
 ## Accounts and access
 
