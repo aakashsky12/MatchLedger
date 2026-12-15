@@ -51,7 +51,7 @@ Choose **Match 3 files** and select `orders.csv`, `receipts.csv` and `invoices.c
 
 PO and SKU matching ignores case. Multiple receipts for a line are summed. The application rejects unknown references, vendor mismatches and duplicate lines. Quantities must be whole numbers. Prices are INR with up to two decimal places. Each batch supports 500 lines and a 500 KiB request.
 
-The app flags billed quantities above the order, billed quantities above received goods, and unit price differences. Expected value uses the smallest of the ordered, received and billed quantities multiplied by the PO unit price. Calculations use integer paise. Discounts are also shown as a variance for review.
+The app flags billed quantities above the order, billed quantities above received goods, and unit price differences. Administrators can choose price and quantity overage tolerances (0–100%, up to two decimal places) from **Match rules**. Variances within those limits are marked **Within tolerance**; larger variances remain in the review queue. Tolerances default to 0%, apply to new imports, and do not change previously saved batches. Expected value uses the smallest of the ordered, received and billed quantities multiplied by the PO unit price. Calculations use integer paise. Discounts are also shown as a variance for review.
 
 Import a pre-joined file instead with the columns shown in `sample.csv`. The sample batch is available from the dashboard.
 
@@ -75,6 +75,8 @@ The dashboard summarizes all saved batches and shows monthly batch counts, line 
 | `POST /api/batches` | Import a pre-joined CSV or three CSV strings as JSON |
 | `GET /api/batches/{id}` | Read a batch, with `0` reserved for sample data |
 | `GET /api/analytics` | Aggregate saved batch metrics |
+| `GET /api/settings/matching` | Read administrator matching tolerances |
+| `PUT /api/settings/matching` | Save price and quantity tolerance percentages |
 | `POST /api/documents/extract` | Extract searchable or OCR text from a PDF |
 
 ## Scope and deployment notes

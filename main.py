@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -69,6 +70,12 @@ def init_db():
         db.execute(text(f'''CREATE TABLE IF NOT EXISTS batches (
             id {batch_id}, created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             created_by INTEGER REFERENCES users(id), data TEXT NOT NULL)'''))
+        db.execute(text('''CREATE TABLE IF NOT EXISTS matching_settings (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            price_tolerance_bps INTEGER NOT NULL DEFAULT 0,
+            quantity_tolerance_bps INTEGER NOT NULL DEFAULT 0)'''))
+        db.execute(text('''INSERT INTO matching_settings(id) VALUES(1)
+            ON CONFLICT(id) DO NOTHING'''))
         if DATABASE_URL.startswith('sqlite'):
             columns = {row[1] for row in db.execute(text('PRAGMA table_info(batches)'))}
         else:
@@ -125,6 +132,32 @@ def require_admin(request: Request):
     if user['role'] != 'admin':
         raise HTTPException(403, 'Administrator access is required to import batches')
     return user
+
+
+def get_matching_settings_bps():
+    with connection() as db:
+        row = db.execute(text('''SELECT price_tolerance_bps,quantity_tolerance_bps
+            FROM matching_settings WHERE id=1''')).mappings().one()
+    return dict(row)
+
+
+def public_matching_settings(settings):
+    return {
+        'price_tolerance_percent': settings['price_tolerance_bps'] / 100,
+        'quantity_tolerance_percent': settings['quantity_tolerance_bps'] / 100,
+    }
+
+
+def percent_to_basis_points(value, label):
+    if isinstance(value, bool):
+        raise ValueError(f'{label} must be a number from 0 to 100 with at most two decimals')
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        raise ValueError(f'{label} must be a number from 0 to 100 with at most two decimals')
+    if not amount.is_finite() or amount < 0 or amount > 100 or amount * 100 != (amount * 100).to_integral_value():
+        raise ValueError(f'{label} must be a number from 0 to 100 with at most two decimals')
+    return int(amount * 100)
 
 
 @app.get('/')
@@ -248,6 +281,33 @@ def analytics(request: Request):
             'by_month': list(reversed(list(totals.values())))}
 
 
+@app.get('/api/settings/matching')
+def read_matching_settings(request: Request):
+    require_admin(request)
+    return public_matching_settings(get_matching_settings_bps())
+
+
+@app.put('/api/settings/matching')
+async def update_matching_settings(request: Request):
+    require_admin(request)
+    try:
+        data = await request.json()
+        if not isinstance(data, dict) or set(data) != {'price_tolerance_percent', 'quantity_tolerance_percent'}:
+            raise ValueError('Send price_tolerance_percent and quantity_tolerance_percent')
+        price = percent_to_basis_points(data['price_tolerance_percent'], 'Price tolerance')
+        quantity = percent_to_basis_points(data['quantity_tolerance_percent'], 'Quantity tolerance')
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    except Exception as error:
+        raise HTTPException(400, 'Send valid JSON matching settings') from error
+    with connection() as db:
+        db.execute(text('''UPDATE matching_settings
+            SET price_tolerance_bps=:price,quantity_tolerance_bps=:quantity WHERE id=1'''),
+                   {'price': price, 'quantity': quantity})
+    return public_matching_settings({'price_tolerance_bps': price,
+                                     'quantity_tolerance_bps': quantity})
+
+
 @app.post('/api/documents/extract')
 async def extract_pdf(request: Request):
     current_user(request)
@@ -289,7 +349,8 @@ async def extract_pdf(request: Request):
 def batch(number: int, request: Request):
     current_user(request)
     if number == 0:
-        return reconcile((ROOT / 'sample.csv').read_text())
+        settings = get_matching_settings_bps()
+        return reconcile((ROOT / 'sample.csv').read_text(), **settings)
     with connection() as db:
         row = db.execute(text('SELECT data FROM batches WHERE id=:id'), {'id': number}).mappings().first()
     if not row:
@@ -310,14 +371,15 @@ async def upload(request: Request):
             raise HTTPException(413, 'File exceeds 500 KB')
     try:
         source = content.decode('utf8')
+        settings = get_matching_settings_bps()
         if kind == 'application/json':
             data = json.loads(source)
             if (not isinstance(data, dict) or set(data) != {'orders','receipts','invoices'}
                     or not all(isinstance(v, str) for v in data.values())):
                 raise ValueError('Expected orders, receipts and invoices as CSV strings')
-            rows = documents(**data)
+            rows = documents(**data, **settings)
         else:
-            rows = reconcile(source)
+            rows = reconcile(source, **settings)
     except (ValueError, csv.Error) as error:
         raise HTTPException(422, str(error)) from error
     with connection() as db:

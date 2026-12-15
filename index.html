@@ -6,11 +6,11 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.01em}
 header{background:#111e35;color:#fff;box-shadow:0 1px 0 #ffffff12}
-nav,main{width:min(1180px,92%);margin:auto}
+nav{width:min(1180px,92%);margin:auto}
 nav,.bar,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 nav{height:68px;font-size:18px;letter-spacing:-.5px}
 nav svg{width:30px}nav span{margin-left:auto;color:#c2cde0;font-size:12px;letter-spacing:.02em}
-main{padding:38px 0 54px;display:none}
+.app-shell{display:none;min-height:calc(100vh - 68px)}.sidebar{width:220px;flex:0 0 220px;padding:27px 15px 18px;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}.side-label{padding:8px 11px 10px;color:#8a94a4;font-size:10px;font-weight:750;letter-spacing:.12em}.side-link{display:flex;align-items:center;gap:11px;padding:10px 11px;border-radius:9px;color:#59667a;font-size:13px;font-weight:600;text-decoration:none}.side-link:hover{background:#f5f7fb;border-color:transparent}.side-link.active{background:#edf2ff;color:var(--blue)}.side-icon{width:22px;height:22px;display:grid;place-items:center;border-radius:6px;background:#f0f2f6;color:#647187;font-size:13px}.side-link.active .side-icon{background:#dce6ff;color:var(--blue)}.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding:16px 10px 4px;color:#8993a2;font-size:11px}.sidebar-foot b{display:block;color:#526075;font-size:12px;margin-bottom:3px}.workspace{flex:1;min-width:0}.workspace main{width:min(1260px,94%);margin:0 auto;padding:36px 0 54px;display:none}
 h1,h2,h3,p{margin-top:0}h1{margin:0;font-size:clamp(25px,3vw,32px);letter-spacing:-1.1px;line-height:1.15}h2{font-size:21px;letter-spacing:-.5px}
 p,small,footer{color:var(--muted)}p{margin-bottom:0}.space{margin-right:auto}
 button,select,input,a{background:#fff;color:inherit;border:1px solid #d9dee8;border-radius:9px;font:inherit;padding:10px 13px;text-decoration:none;max-width:100%;transition:background .16s,border-color .16s,box-shadow .16s}
@@ -22,18 +22,20 @@ button,select,a{cursor:pointer;font-weight:600}button:hover,a:hover{background:#
 .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 10px #18243b06}.stats{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;margin:24px 0}.stat{padding:20px 22px;border-right:1px solid var(--line)}.stat:last-child{border-right:0}.stat-label{font-size:12px;color:var(--muted);font-weight:600}.stat strong{display:block;margin-top:8px;color:var(--ink);font-size:25px;letter-spacing:-.8px;overflow-wrap:anywhere}.stat:nth-child(2) strong{color:var(--green)}.stat:nth-child(3) strong,#error{color:var(--amber)}
 #analytics{padding:19px 22px;margin:0 0 20px}.analytics-head{display:flex;justify-content:space-between;align-items:center;gap:15px}.analytics-title{font-weight:700;font-size:14px}.analytics-copy{font-size:12px;margin-top:4px}#analytics-summary{font-size:12px;color:#4f5d72}.trend-wrap{height:112px;margin-top:13px}#trend{display:flex;align-items:end;justify-content:center;gap:clamp(9px,1.5vw,18px);height:100%;border-bottom:1px solid var(--line);padding:0 3px}.barcol{flex:0 1 58px;width:58px;min-width:18px;background:linear-gradient(180deg,#90a9f0,#c7d3f7);border-radius:5px 5px 0 0;position:relative;transition:height .25s}.barcol span{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);font-size:10px;color:var(--muted);white-space:nowrap}
 article{overflow:hidden}.table-tools{display:flex;align-items:center;gap:10px;padding:15px 17px;border-bottom:1px solid var(--line)}.table-tools select{min-width:185px}.filters{display:flex;gap:5px;padding:4px;background:#f2f4f8;border-radius:10px}.filters button{border:0;background:transparent;padding:8px 10px;color:#58657a}.filters button.active{color:#fff;background:var(--blue);box-shadow:0 2px 5px #18243b20}.table-tools input{margin-left:auto;min-width:220px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}td,th{padding:14px 18px;border-bottom:1px solid #edf0f4;white-space:nowrap}th{font-size:10px;text-transform:uppercase;letter-spacing:.09em;background:#fafbfc;color:#7a8597}tbody tr{cursor:pointer}tbody tr:hover{background:#f8faff}td{font-size:13px}td small{display:block;margin-top:3px;font-size:11px}td button{border:0;color:var(--blue);padding:4px;background:transparent}em{display:inline-block;font-style:normal;font-size:11px;font-weight:700;padding:5px 9px;border-radius:20px;background:#e4f5ee;color:var(--green)}.warn{background:#fff1dd;color:var(--amber)}footer{padding:14px 17px;font-size:12px}#export{padding:8px 11px}#error{min-height:0;margin:0 0 14px;font-size:13px}
-dialog{color:inherit;width:min(480px,94%);padding:26px;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow-wrap:anywhere}dialog::backdrop{background:#0d1e4066;backdrop-filter:blur(2px)}dialog p{padding:9px 0;border-bottom:1px solid var(--line)}dialog b{float:right;color:var(--ink)}dialog label{font-weight:600}dialog input{margin-top:7px}#pdf-result textarea{border:1px solid var(--line);border-radius:8px;padding:12px}
-@media(max-width:760px){nav{height:60px}nav span{display:none}main{padding:24px 0 38px}.page-head{align-items:flex-start;flex-direction:column}.actions{width:100%}.stats{grid-template-columns:1fr 1fr}.stat{padding:16px;border-bottom:1px solid var(--line)}.stat:nth-child(2){border-right:0}.stat:nth-child(3),.stat:nth-child(4){border-bottom:0}.stat strong{font-size:21px}.table-tools{align-items:stretch;flex-wrap:wrap}.table-tools select,.table-tools input{width:100%;min-width:0;margin:0}.filters{overflow:auto}.filters button{white-space:nowrap}.auth-layout{grid-template-columns:1fr}.auth-aside{padding:28px;min-height:215px}.auth-aside h2{font-size:23px;margin:28px 0 8px}.auth-note{display:none}.auth-form-wrap{padding:30px}.trend-wrap{height:94px}}
+dialog{color:inherit;width:min(480px,94%);padding:26px;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow-wrap:anywhere}dialog::backdrop{background:#0d1e4066;backdrop-filter:blur(2px)}dialog p{padding:9px 0;border-bottom:1px solid var(--line)}dialog b{float:right;color:var(--ink)}dialog label{font-weight:600}dialog input{margin-top:7px}#matching-settings-dialog{width:min(520px,94%)}#matching-settings-form{display:grid;gap:14px}#matching-settings-form label{display:grid;gap:7px}#matching-settings-form input{width:100%;margin:0}#matching-settings-form .hint{font-size:12px;margin:0;padding:0;border:0}#settings-message{min-height:18px;color:var(--green);font-size:12px}#pdf-result textarea{border:1px solid var(--line);border-radius:8px;padding:12px}
+@media(max-width:850px){.app-shell{min-height:calc(100vh - 60px)}.sidebar{width:100%;padding:9px 4%;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;align-items:center;gap:5px}.side-label,.sidebar-foot{display:none}.side-link{padding:8px 10px}.workspace main{padding:26px 0 38px}}
+@media(max-width:760px){nav{height:60px}nav span{display:none}.page-head{align-items:flex-start;flex-direction:column}.actions{width:100%}.stats{grid-template-columns:1fr 1fr}.stat{padding:16px;border-bottom:1px solid var(--line)}.stat:nth-child(2){border-right:0}.stat:nth-child(3),.stat:nth-child(4){border-bottom:0}.stat strong{font-size:21px}.table-tools{align-items:stretch;flex-wrap:wrap}.table-tools select,.table-tools input{width:100%;min-width:0;margin:0}.filters{overflow:auto}.filters button{white-space:nowrap}.auth-layout{grid-template-columns:1fr}.auth-aside{padding:28px;min-height:215px}.auth-aside h2{font-size:23px;margin:28px 0 8px}.auth-note{display:none}.auth-form-wrap{padding:30px}.trend-wrap{height:94px}}
 </style>
 <header><nav><svg viewBox="0 0 32 32" fill="none" stroke="#61e4c1" stroke-width="3"><path d="M2 7h19M2 15h12M2 23h8M15 21l5 5L31 12"/></svg><b>MatchLedger</b><span>Procurement &nbsp; / &nbsp; Accounts payable</span></nav></header>
 <section id="gate"><div class="auth-layout"><aside class="auth-aside"><div class="auth-brand"><svg viewBox="0 0 32 32" fill="none" stroke="#61e4c1" stroke-width="3"><path d="M2 7h19M2 15h12M2 23h8M15 21l5 5L31 12"/></svg>MatchLedger</div><div><h2>Clear, confident invoice reconciliation.</h2><p>Bring purchase orders, receipts and invoices together in one review workspace.</p></div><div class="auth-note">SECURE WORKSPACE · ACCOUNTS PAYABLE</div></aside><div class="auth-form-wrap"><h1>Welcome back</h1><p id="gate-note">Sign in with your account.</p><form id="auth-form"><label>Email<input required type="email" name="email" autocomplete="username" placeholder="you@company.com"></label><label>Password<input required type="password" name="password" minlength="10" autocomplete="current-password" placeholder="Enter your password"></label><button class="primary" id="auth-submit">Sign in</button><p id="auth-error" role="alert"></p></form></div></div></section>
+<div class="app-shell" id="app-shell"><aside class="sidebar"><div class="side-label">WORKSPACE</div><a class="side-link active" href="#overview"><span class="side-icon">⌂</span>Overview</a><a class="side-link" href="#analytics"><span class="side-icon">▥</span>Analytics</a><a class="side-link" href="#reconciliation"><span class="side-icon">≋</span>Invoice review</a><div class="sidebar-foot"><b>MatchLedger</b>Accounts payable workspace</div></aside><div class="workspace">
 <main>
-<div class="page-head"><div><div class="eyebrow">Accounts payable / Operations</div><h1>Invoice reconciliation</h1><p>Review invoice lines against purchase orders and goods receipts.</p></div><div class="actions"><a href="/sample.csv">Download sample CSV</a><button id="upload">Import CSV</button><button class="primary" id="join">＋ Match 3 files</button><input type="file" hidden id="file" accept=".csv"></div></div>
+<div class="page-head"><div><div class="eyebrow">Accounts payable / Operations</div><h1>Invoice reconciliation</h1><p>Review invoice lines against purchase orders and goods receipts.</p></div><div class="actions"><button id="matching-settings">Match rules</button><a href="/sample.csv">Download sample CSV</a><button id="upload">Import CSV</button><button class="primary" id="join">＋ Match 3 files</button><input type="file" hidden id="file" accept=".csv"></div></div>
 <div class="bar" style="justify-content:flex-end;margin:-12px 0 18px"><label id="pdf-label">Extract text from PDF <input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden></label><span id="user"></span><button id="logout">Sign out</button></div>
 <p id="error" role="alert"></p>
 <section id="analytics" class="card"><div class="analytics-head"><div><div class="analytics-title">Saved batch activity</div><div class="analytics-copy">Exception trend across recent imports</div></div><div id="analytics-summary"></div></div><div class="trend-wrap"><div id="trend" aria-label="Monthly exception trend"></div></div></section>
 <section class="stats card"><div class="stat"><span class="stat-label">Invoice lines</span><strong></strong></div><div class="stat"><span class="stat-label">Matched</span><strong></strong></div><div class="stat"><span class="stat-label">Needs review</span><strong></strong></div><div class="stat"><span class="stat-label">Excess billed¹</span><strong></strong></div></section>
-<article>
+<article id="reconciliation">
 <div class="table-tools"><select id="batch" aria-label="Batch" class="space"></select>
 <div class="filters">
 <button class="active" data-mode="All">All</button><button data-mode="Review">Needs review</button><button data-mode="Matched">Matched</button>
@@ -42,6 +44,15 @@ dialog{color:inherit;width:min(480px,94%);padding:26px;border:1px solid var(--li
 <footer><span id="count" class="space"></span><button id="export">↓ Export filtered CSV</button></footer></article>
 <p style="font-size:11px;margin-top:12px">¹ Sum of positive line variances across the selected batch. Amounts shown in INR before tax.</p>
 </main>
+</div></div>
+<dialog id="matching-settings-dialog"><form id="matching-settings-form">
+<h2>Matching tolerances</h2>
+<p>Choose how much price or quantity variance can pass without being flagged. These rules apply to new imports; saved batches keep their original results.</p>
+<label>Price variance tolerance (%)<input id="price-tolerance" name="price_tolerance_percent" type="number" min="0" max="100" step="0.01" required><span class="hint">Measured against the purchase order unit price.</span></label>
+<label>Quantity overage tolerance (%)<input id="quantity-tolerance" name="quantity_tolerance_percent" type="number" min="0" max="100" step="0.01" required><span class="hint">Applies when billed quantity is above the order or received quantity.</span></label>
+<p id="settings-message" role="status"></p>
+<div class="bar" style="justify-content:flex-end"><button type="button" id="cancel-settings">Cancel</button><button class="primary" type="submit">Save rules</button></div>
+</form></dialog>
 <dialog id="sources"><form>
 <button type="button" style="float:right" onclick="this.closest('dialog').close()">Close</button>
 <h2>Match 3 files</h2>
@@ -63,7 +74,7 @@ async function api(path,options){
  return data;
 }
 function showError(e){$('#error').textContent=e.message}
-const gate=$('#gate'), main=$('main');let setup=false;
+const gate=$('#gate'), main=$('main'), shell=$('#app-shell');let setup=false;
 async function enter(){
  const state=await api('/api/auth/status');setup=state.setup_required;
  gate.style.display='block';main.style.display='none';
@@ -76,6 +87,29 @@ async function enter(){
  };
 }
 $('#logout').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});location.reload()};
+$('#matching-settings').onclick=async()=>{
+ try{
+  const settings=await api('/api/settings/matching');
+  $('#price-tolerance').value=settings.price_tolerance_percent;
+  $('#quantity-tolerance').value=settings.quantity_tolerance_percent;
+  $('#settings-message').textContent='';
+  $('#matching-settings-dialog').showModal();
+ }catch(err){showError(err)}
+};
+$('#cancel-settings').onclick=()=>$('#matching-settings-dialog').close();
+$('#matching-settings-form').onsubmit=async e=>{
+ e.preventDefault();const button=e.submitter;button.disabled=true;$('#settings-message').textContent='Saving…';
+ const values=new FormData(e.currentTarget);
+ try{
+  await api('/api/settings/matching',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   price_tolerance_percent:values.get('price_tolerance_percent'),
+   quantity_tolerance_percent:values.get('quantity_tolerance_percent')
+  })});
+  $('#settings-message').textContent='Rules saved. They will apply to new imports.';
+  setTimeout(()=>$('#matching-settings-dialog').close(),700);
+ }catch(err){$('#settings-message').textContent=err.message}
+ finally{button.disabled=false}
+};
 async function loadAnalytics(){
  const a=await api('/api/analytics');
  $('#analytics-summary').textContent=`${a.batches} ${a.batches===1?'batch':'batches'} · ${a.lines} invoice lines · ${a.exceptions} exceptions · ${money(a.excess_billed_paise)} excess billed`;
@@ -99,8 +133,11 @@ async function refresh(id){
  await load($('#batch').value);
 }
 $('#batch').onchange=e=>load(e.target.value).catch(showError);
+document.querySelectorAll('.side-link').forEach(link=>link.onclick=()=>{
+ document.querySelector('.side-link.active')?.classList.remove('active');link.classList.add('active');
+});
 $('#join').onclick=()=>$('#sources').showModal();
-$('form').onsubmit=async e=>{
+$('#sources form').onsubmit=async e=>{
  e.preventDefault();
  const form=e.currentTarget, data={};
  e.submitter.disabled=true;
@@ -131,6 +168,9 @@ $('#pdf-file').onchange=async e=>{
 function add(parent,tag,value){
  const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
 }
+function resultLabel(row){
+ return row.issues.length?row.issues.join(' · '):row.tolerance_notes?.length?'Within tolerance':'Matched';
+}
 function details(r){
  $('#detail h2').textContent=r.invoice;
  const box=$('#detail div');box.replaceChildren();
@@ -138,7 +178,8 @@ function details(r){
  for(const [label,value] of Object.entries({'Ordered':r.ordered,'Received':r.received,'Billed':r.billed,'Order unit price':money(r.price),'Invoice unit price':money(r.rate),'Expected amount':money(r.expected),'Invoice total':money(r.total),'Variance':money(r.variance)})){
   add(add(box,'p',label),'b',value);
  }
- add(box,'h3',r.issues.join(' · ')||'Matched');
+ add(box,'h3',resultLabel(r));
+ for(const note of r.tolerance_notes||[])add(box,'p',note);
  add(box,'small','Expected = lowest of ordered, received and billed quantities × order unit price.');
  $('#detail').showModal();
 }
@@ -151,7 +192,7 @@ function render(){
   add(add(tr,'td',r.invoice),'small',r.po);
   add(add(tr,'td',r.vendor),'small',r.sku);
   add(tr,'td',money(r.total));add(tr,'td',money(r.variance));
-  add(tr.insertCell(),'em',r.issues.join(' · ')||'Matched').className=r.issues.length?'warn':'';
+  add(tr.insertCell(),'em',resultLabel(r)).className=r.issues.length?'warn':'';
   add(tr.insertCell(),'button','View →');
   tr.onclick=()=>details(r);
  }
@@ -164,14 +205,15 @@ document.querySelectorAll('[data-mode]').forEach(btn=>btn.onclick=()=>{
 $('#search').oninput=render;
 $('#export').onclick=()=>{
  const quote=v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
- const lines=visible.map(r=>[r.invoice,r.vendor,r.po,r.sku].map(quote).concat([r.total,r.expected,r.variance].map(n=>(n/100).toFixed(2)),quote(r.issues.join(' | ')||'Matched')).join(','));
+ const lines=visible.map(r=>[r.invoice,r.vendor,r.po,r.sku].map(quote).concat([r.total,r.expected,r.variance].map(n=>(n/100).toFixed(2)),quote(resultLabel(r))).join(','));
  lines.unshift('invoice,vendor,po,sku,billed_inr,expected_inr,variance_inr,result');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));
  a.download='reconciliation.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 enter().then(()=>api('/api/auth/me')).then(user=>{
- gate.style.display='none';main.style.display='block';$('#user').textContent=`${user.email} · ${user.role}`;
+ gate.style.display='none';shell.style.display='flex';main.style.display='block';$('#user').textContent=`${user.email} · ${user.role}`;
  if(user.role!=='admin'){$('#upload').hidden=true;$('#join').hidden=true;}
+ if(user.role!=='admin')$('#matching-settings').hidden=true;
  return Promise.all([refresh().catch(showError),loadAnalytics().catch(showError)])
 }).catch(err=>{if(err.message!=='Sign in to continue')showError(err);enter().catch(showError)});
 </script></html>

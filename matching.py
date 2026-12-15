@@ -14,7 +14,7 @@ def parse_number(value, money=False):
     return int(whole) * 100 + int(fraction.ljust(2, '0')) if money else int(value)
 
 
-def reconcile(source):
+def reconcile(source, price_tolerance_bps=0, quantity_tolerance_bps=0):
     rows = csv.reader(io.StringIO(source.lstrip('\ufeff')), strict=True)
     if next(rows, None) != FIELDS:
         raise ValueError('Header mismatch. Use the sample CSV columns in order.')
@@ -42,16 +42,33 @@ def reconcile(source):
         except ValueError as error:
             raise ValueError(f'Row {index} — {error}') from error
 
-        issues = []
+        issues, tolerance_notes = [], []
+
+        def overage_within_tolerance(actual, baseline, tolerance_bps):
+            return baseline > 0 and (actual - baseline) * 10000 <= baseline * tolerance_bps
+
+        tolerance_label = f'{quantity_tolerance_bps // 100}.{quantity_tolerance_bps % 100:02}%'
         if billed > ordered:
-            issues.append('Over order')
+            if overage_within_tolerance(billed, ordered, quantity_tolerance_bps):
+                tolerance_notes.append(f'Quantity above order within {tolerance_label} tolerance')
+            else:
+                issues.append('Over order')
         if billed > received:
-            issues.append('Short receipt')
+            if overage_within_tolerance(billed, received, quantity_tolerance_bps):
+                tolerance_notes.append(f'Quantity above receipt within {tolerance_label} tolerance')
+            else:
+                issues.append('Short receipt')
         if rate != price:
-            issues.append('Price mismatch')
+            difference = abs(rate - price)
+            if price > 0 and difference * 10000 <= price * price_tolerance_bps:
+                price_label = f'{price_tolerance_bps // 100}.{price_tolerance_bps % 100:02}%'
+                tolerance_notes.append(f'Price variance within {price_label} tolerance')
+            else:
+                issues.append('Price mismatch')
         expected = min(ordered, received, billed) * price
         result.append(dict(invoice=invoice, vendor=vendor, po=po, sku=sku,
                            ordered=ordered, received=received, billed=billed,
+                           tolerance_notes=tolerance_notes,
                            price=price, rate=rate, issues=issues, total=billed * rate,
                            expected=expected, variance=billed * rate - expected))
     if not result:
@@ -59,7 +76,7 @@ def reconcile(source):
     return result
 
 
-def documents(orders, receipts, invoices):
+def documents(orders, receipts, invoices, price_tolerance_bps=0, quantity_tolerance_bps=0):
     """Join a single batch by PO and SKU, accumulating individual deliveries."""
     def read(source, header, name):
         reader = csv.reader(io.StringIO(source.lstrip('\ufeff')), strict=True)
@@ -106,4 +123,4 @@ def documents(orders, receipts, invoices):
             raise ValueError(f'Vendor mismatch for {po}, {sku}')
         writer.writerow([invoice, vendor, po, sku, ordered, delivered.get(k, 0),
                          billed, price, rate])
-    return reconcile(output.getvalue())
+    return reconcile(output.getvalue(), price_tolerance_bps, quantity_tolerance_bps)
