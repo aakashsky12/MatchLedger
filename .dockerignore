@@ -4,3 +4,11 @@ __pycache__
 *.sqlite3*
 .env
 test_*.py
+
+frontend/node_modules
+frontend/dist
+*.zip
+
+tests/
+*.patch
+*.cmd
