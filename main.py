@@ -11,15 +11,31 @@ from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from endpoints import routes
+from guard import install, password_policy
+from starlette.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from pypdf import PdfReader
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import URL, create_engine, text
 
+import schemas as schema
+from operations import audit, notify, index_batch, invoice_queue as project_queue
 from matching import documents, reconcile
 
-app = FastAPI(title='MatchLedger')
+app = FastAPI(title='MatchLedger',version='1.0')
+api=APIRouter()
+install(app)
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request,exc):
+    return JSONResponse({'detail':'Invalid request fields or pagination parameters.'},status_code=422)
+
 ROOT = Path(__file__).parent
 DATABASE_URL = os.getenv('DATABASE_URL')
 if DATABASE_URL:
@@ -38,7 +54,7 @@ else:
     DATABASE_URL = 'sqlite:///' + os.getenv('LEDGER_DB', str(ROOT / 'ledger.sqlite3'))
 engine = create_engine(DATABASE_URL, pool_pre_ping=True,
                        connect_args={'check_same_thread': False} if DATABASE_URL.startswith('sqlite') else {})
-SECRET = os.getenv('SESSION_SECRET') or 'local-development-only-change-this-before-deploying'
+SECRET = os.getenv('SESSION_SECRET') or secrets.token_urlsafe(48)
 COOKIE_SECURE = os.getenv('COOKIE_SECURE', 'false').lower() == 'true'
 signer = URLSafeTimedSerializer(SECRET, salt='matchledger-session-v1')
 
@@ -46,7 +62,7 @@ signer = URLSafeTimedSerializer(SECRET, salt='matchledger-session-v1')
 @app.on_event('startup')
 def validate_security_settings():
     if os.getenv('ENVIRONMENT', 'development').lower() == 'production':
-        if len(SECRET) < 32 or SECRET == 'local-development-only-change-this-before-deploying':
+        if not os.getenv('SESSION_SECRET') or len(SECRET) < 32 or SECRET.startswith(('replace-with-', 'local-development-')):
             raise RuntimeError('Set SESSION_SECRET to a unique random value of at least 32 characters')
         if not COOKIE_SECURE:
             raise RuntimeError('Set COOKIE_SECURE=true when running in production over HTTPS')
@@ -59,30 +75,12 @@ def connection(write=False):
 
 
 def init_db():
-    with connection() as db:
-        identity = 'INTEGER PRIMARY KEY AUTOINCREMENT' if DATABASE_URL.startswith('sqlite') else 'BIGSERIAL PRIMARY KEY'
-        db.execute(text(f'''CREATE TABLE IF NOT EXISTS users (
-            id {identity}, email VARCHAR(254) UNIQUE NOT NULL,
-            password_hash VARCHAR(256) NOT NULL,
-            role VARCHAR(24) NOT NULL CHECK(role IN ('admin','reviewer')),
-            created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)'''))
-        batch_id = 'INTEGER PRIMARY KEY AUTOINCREMENT' if DATABASE_URL.startswith('sqlite') else 'BIGSERIAL PRIMARY KEY'
-        db.execute(text(f'''CREATE TABLE IF NOT EXISTS batches (
-            id {batch_id}, created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            created_by INTEGER REFERENCES users(id), data TEXT NOT NULL)'''))
-        db.execute(text('''CREATE TABLE IF NOT EXISTS matching_settings (
-            id INTEGER PRIMARY KEY CHECK(id=1),
-            price_tolerance_bps INTEGER NOT NULL DEFAULT 0,
-            quantity_tolerance_bps INTEGER NOT NULL DEFAULT 0)'''))
-        db.execute(text('''INSERT INTO matching_settings(id) VALUES(1)
-            ON CONFLICT(id) DO NOTHING'''))
-        if DATABASE_URL.startswith('sqlite'):
-            columns = {row[1] for row in db.execute(text('PRAGMA table_info(batches)'))}
-        else:
-            columns = {row[0] for row in db.execute(text(
-                "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='batches'"))}
-        if 'created_by' not in columns:
-            db.execute(text('ALTER TABLE batches ADD COLUMN created_by INTEGER REFERENCES users(id)'))
+    from alembic import command
+    from alembic.config import Config
+    config = Config(str(ROOT/'alembic.ini'))
+    with engine.begin() as db:
+        config.attributes['connection'] = db
+        command.upgrade(config, 'head')
 
 
 @app.on_event('startup')
@@ -94,6 +92,7 @@ def startup():
 def health():
     with connection() as db:
         db.execute(text('SELECT 1'))
+        db.execute(text('SELECT rules FROM policy WHERE id=1')).scalar_one()
     return {'status': 'ok'}
 
 
@@ -160,9 +159,24 @@ def percent_to_basis_points(value, label):
     return int(amount * 100)
 
 
+UI = ROOT / 'frontend' / 'dist'
+if (UI / 'assets').is_dir():
+    app.mount('/assets', StaticFiles(directory=UI / 'assets'), name='assets')
+
+
+@api.get('/users', response_model=list[schema.User])
+def list_users(request: Request):
+    require_admin(request)
+    with connection() as db:
+        return [dict(row) for row in db.execute(text(
+            'SELECT id,email,role FROM users ORDER BY email')).mappings()]
+
+
 @app.get('/')
 def home():
-    return FileResponse(ROOT / 'index.html')
+    page = UI / 'index.html'
+    return FileResponse(page if page.is_file() else ROOT / 'index.html',
+                        headers={'Cache-Control': 'no-cache'})
 
 
 @app.get('/sample.csv')
@@ -170,31 +184,32 @@ def sample():
     return FileResponse(ROOT / 'sample.csv', filename='sample.csv')
 
 
-@app.get('/api/auth/status')
+@api.get('/auth/status', response_model=schema.Setup)
 def auth_status():
     with connection() as db:
         count = db.execute(text('SELECT COUNT(*) FROM users')).scalar_one()
     return {'setup_required': count == 0}
 
 
-@app.post('/api/auth/register', status_code=201)
+@api.post('/auth/register', status_code=201, response_model=schema.Account)
 async def register(request: Request, response: Response):
     try:
         data = await request.json()
         email, password = data.get('email', '').strip().lower(), data.get('password', '')
     except Exception:
         raise HTTPException(400, 'Send email and password')
-    if len(email) > 254 or '@' not in email or len(password) < 10 or len(password) > 256:
-        raise HTTPException(422, 'Enter a valid email and a password of 10–256 characters')
     with connection() as db:
+        db.execute(text('UPDATE policy SET id=id WHERE id=1'))
         count = db.execute(text('SELECT COUNT(*) FROM users')).scalar_one()
         if count:
             raise HTTPException(403, 'Initial setup is complete. Ask an administrator to create your account.')
-        role = 'admin' if count == 0 else 'reviewer'
+        password_policy(email,password)
+        role = 'admin'
         try:
             result = db.execute(text('INSERT INTO users(email,password_hash,role) VALUES(:email,:hash,:role) RETURNING id'),
                                 {'email': email, 'hash': password_hash(password), 'role': role})
             user_id = result.scalar_one()
+            audit(db,user_id,'admin.registered',user_id)
         except Exception as error:
             if 'unique' in str(error).lower() or 'duplicate' in str(error).lower():
                 raise HTTPException(409, 'An account with this email already exists')
@@ -204,21 +219,23 @@ async def register(request: Request, response: Response):
     return {'email': email, 'role': role}
 
 
-@app.post('/api/users', status_code=201)
+@api.post('/users', status_code=201, response_model=schema.Account)
 async def create_user(request: Request):
-    require_admin(request)
+    actor=require_admin(request)['id']
     try:
         data = await request.json()
         email, password = data.get('email', '').strip().lower(), data.get('password', '')
         role = data.get('role', 'reviewer')
     except Exception:
         raise HTTPException(400, 'Send email, password and role')
-    if len(email) > 254 or '@' not in email or len(password) < 10 or len(password) > 256 or role not in ('admin','reviewer'):
+    password_policy(email,password)
+    if role not in ('admin','reviewer'):
         raise HTTPException(422, 'Enter a valid email, a password of 10–256 characters and a supported role')
     with connection() as db:
         try:
-            db.execute(text('INSERT INTO users(email,password_hash,role) VALUES(:email,:hash,:role)'),
-                       {'email': email, 'hash': password_hash(password), 'role': role})
+            new_id=db.execute(text('INSERT INTO users(email,password_hash,role) VALUES(:email,:hash,:role) RETURNING id'),
+                       {'email': email, 'hash': password_hash(password), 'role': role}).scalar_one()
+            audit(db,actor,'user.created',new_id,role=role)
         except Exception as error:
             if 'unique' in str(error).lower() or 'duplicate' in str(error).lower():
                 raise HTTPException(409, 'An account with this email already exists')
@@ -226,33 +243,44 @@ async def create_user(request: Request):
     return {'email': email, 'role': role}
 
 
-@app.post('/api/auth/login')
+@api.post('/auth/login', response_model=schema.Account)
 async def login(request: Request, response: Response):
     try:
         data = await request.json()
         email, password = data.get('email', '').strip().lower(), data.get('password', '')
     except Exception:
         raise HTTPException(400, 'Send email and password')
+    if not isinstance(password,str) or len(password)>256 or len(email)>254:
+        raise HTTPException(401,'Email or password is incorrect')
     with connection() as db:
         user = db.execute(text('SELECT id,email,password_hash,role FROM users WHERE email=:email'), {'email': email}).mappings().first()
-    if not user or not password_ok(password, user['password_hash']):
+    if not user or not await run_in_threadpool(password_ok,password,user['password_hash']):
         raise HTTPException(401, 'Email or password is incorrect')
+    with connection() as db:
+        audit(db,user['id'],'session.login',user['id'])
     response.set_cookie('matchledger_session', signer.dumps(user['id']), httponly=True,
                         secure=COOKIE_SECURE, samesite='strict', max_age=43200, path='/')
     return {'email': user['email'], 'role': user['role']}
 
 
-@app.post('/api/auth/logout', status_code=204)
-def logout(response: Response):
+@api.post('/auth/logout', status_code=204)
+def logout(response: Response,request: Request):
+    try:
+        actor=current_user(request)['id']
+    except HTTPException:
+        actor=None
+    if actor:
+        with connection() as db:
+            audit(db,actor,'session.logout',actor)
     response.delete_cookie('matchledger_session', path='/')
 
 
-@app.get('/api/auth/me')
+@api.get('/auth/me', response_model=schema.User)
 def whoami(request: Request):
     return current_user(request)
 
 
-@app.get('/api/batches')
+@api.get('/batches', response_model=list[schema.Batch])
 def history(request: Request):
     current_user(request)
     with connection() as db:
@@ -260,7 +288,7 @@ def history(request: Request):
         return [dict(row) for row in result]
 
 
-@app.get('/api/analytics')
+@api.get('/analytics', response_model=schema.Analytics)
 def analytics(request: Request):
     current_user(request)
     with connection() as db:
@@ -281,15 +309,15 @@ def analytics(request: Request):
             'by_month': list(reversed(list(totals.values())))}
 
 
-@app.get('/api/settings/matching')
+@api.get('/settings/matching', response_model=schema.Rules)
 def read_matching_settings(request: Request):
     require_admin(request)
     return public_matching_settings(get_matching_settings_bps())
 
 
-@app.put('/api/settings/matching')
+@api.put('/settings/matching', response_model=schema.Rules)
 async def update_matching_settings(request: Request):
-    require_admin(request)
+    actor=require_admin(request)['id']
     try:
         data = await request.json()
         if not isinstance(data, dict) or set(data) != {'price_tolerance_percent', 'quantity_tolerance_percent'}:
@@ -304,23 +332,31 @@ async def update_matching_settings(request: Request):
         db.execute(text('''UPDATE matching_settings
             SET price_tolerance_bps=:price,quantity_tolerance_bps=:quantity WHERE id=1'''),
                    {'price': price, 'quantity': quantity})
+        audit(db,actor,'matching.changed',1,price_bps=price,quantity_bps=quantity)
     return public_matching_settings({'price_tolerance_bps': price,
                                      'quantity_tolerance_bps': quantity})
 
 
-@app.post('/api/documents/extract')
+@api.post('/documents/extract', response_model=schema.Extraction)
 async def extract_pdf(request: Request):
     current_user(request)
-    if 'application/pdf' not in request.headers.get('content-type', ''):
+    if request.headers.get('content-type','').split(';')[0].strip().lower()!='application/pdf':
         raise HTTPException(415, 'Upload a PDF document')
     data = await request.body()
     if len(data) > 8 * 1024 * 1024:
         raise HTTPException(413, 'PDF must be under 8 MB')
+    try:
+        return await run_in_threadpool(parse_pdf,data)
+    except subprocess.TimeoutExpired:
+        raise HTTPException(422,'PDF conversion timed out. Try a smaller document.')
+
+
+def parse_pdf(data):
     if not data.startswith(b'%PDF-'):
         raise HTTPException(422, 'File is not a valid PDF')
     try:
         reader = PdfReader(__import__('io').BytesIO(data), strict=True)
-        if len(reader.pages) > 5:
+        if reader.is_encrypted or not 1 <= len(reader.pages) <= 5:
             raise HTTPException(422, 'PDF must have five pages or fewer')
         extracted = '\n'.join(page.extract_text() or '' for page in reader.pages).strip()
     except HTTPException:
@@ -333,7 +369,7 @@ async def extract_pdf(request: Request):
         with tempfile.TemporaryDirectory(prefix='matchledger-') as folder:
             pdf = Path(folder) / 'source.pdf'
             pdf.write_bytes(data)
-            render = subprocess.run(['pdftoppm','-f','1','-l','5','-r','160','-png',str(pdf),str(Path(folder)/'page')],
+            render = subprocess.run(['pdftoppm','-f','1','-l','5','-scale-to','2000','-png',str(pdf),str(Path(folder)/'page')],
                                     capture_output=True, timeout=30)
             if render.returncode:
                 raise HTTPException(422, 'Could not render scanned PDF pages')
@@ -345,7 +381,7 @@ async def extract_pdf(request: Request):
             'message': 'Check the extracted text against the original invoice before using it.'}
 
 
-@app.get('/api/batches/{number}')
+@api.get('/batches/{number}', response_model=list[schema.Line])
 def batch(number: int, request: Request):
     current_user(request)
     if number == 0:
@@ -358,7 +394,7 @@ def batch(number: int, request: Request):
     return json.loads(row['data'])
 
 
-@app.post('/api/batches', status_code=201)
+@api.post('/batches', status_code=201, response_model=schema.BatchID)
 async def upload(request: Request):
     user = require_admin(request)
     kind = request.headers.get('content-type', '').split(';')[0]
@@ -380,10 +416,76 @@ async def upload(request: Request):
             rows = documents(**data, **settings)
         else:
             rows = reconcile(source, **settings)
-    except (ValueError, csv.Error) as error:
+    except (ValueError, csv.Error, RecursionError) as error:
         raise HTTPException(422, str(error)) from error
     with connection() as db:
         result = db.execute(text('INSERT INTO batches(created_by,data) VALUES(:user,:data) RETURNING id'),
                             {'user': user['id'], 'data': json.dumps(rows)})
         number = result.scalar_one()
+        index_batch(db,number,rows,user["id"])
     return {'id': number}
+
+
+def invoice_queue(db, number):
+    source = db.execute(text('SELECT data FROM batches WHERE id=:id'), {'id': number}).scalar()
+    if source is None:
+        raise HTTPException(404, 'Select a saved batch')
+    return project_queue(db,number,json.loads(source))
+
+
+@api.get('/batches/{number}/reviews', response_model=list[schema.Review])
+def reviews(number: int, request: Request):
+    current_user(request)
+    with connection() as db:
+        return list(invoice_queue(db, number).values())
+
+
+@api.post('/batches/{number}/reviews/{line}', status_code=201, response_model=schema.Decision)
+def decide(number: int, line: int, request: Request, decision: dict):
+    user = current_user(request)
+    status = decision.get('status')
+    note = decision.get('comment', '')
+    version = decision.get('revision')
+    if status not in ('Approved', 'Rejected') or type(version) is not int:
+        raise HTTPException(422, 'Choose a decision and supply the current revision')
+    if not isinstance(note, str) or len(note) > 500 or '\x00' in note:
+        raise HTTPException(422, 'Use a comment of up to 500 characters')
+    if status == 'Rejected' and not note.strip():
+        raise HTTPException(422, 'Enter a reason for rejection')
+    try:
+        with connection() as db:
+            if db.dialect.name=='postgresql':
+                db.execute(text('SELECT status FROM invoice_index WHERE batch_id=:b AND first_line=:l FOR UPDATE'),dict(b=number,l=line))
+            else:
+                db.exec_driver_sql('BEGIN IMMEDIATE')
+            item = invoice_queue(db, number).get(line)
+            if item is None:
+                raise HTTPException(404, 'Unknown invoice')
+            if status == 'Approved' and item['duplicates'] and not note.strip():
+                raise HTTPException(422, 'Possible duplicate. Explain why approval is appropriate.')
+            if version != len(item['history']) or status == item['status']:
+                raise HTTPException(409, 'Decision changed. Reload before reviewing again.')
+            chain=item['chain']
+            if chain and item['next_user']!=user['id']:
+                raise HTTPException(403,'Only the assigned reviewer can decide this step.')
+            next_step=item['completed_steps']+1
+            partial=status=='Approved' and next_step<len(chain)
+            outcome='Pending' if partial else status
+            db.execute(text('''INSERT INTO invoice_reviews
+                (batch_id,first_line,revision,reviewer,status,comment)
+                VALUES (:batch,:line,:revision,:reviewer,:status,:comment)'''),
+                dict(batch=number, line=line, revision=version+1, reviewer=user['id'],
+                     status=status, comment=note.strip()))
+            db.execute(text('UPDATE invoice_index SET status=:s WHERE batch_id=:b AND first_line=:l'),dict(s=outcome,b=number,l=line))
+            audit(db,user['id'],'invoice.reviewed',f'{number}-{line}',decision=status,outcome=outcome,revision=version+1)
+            recipient=chain[next_step] if partial else db.execute(text('SELECT created_by FROM batches WHERE id=:b'),dict(b=number)).scalar()
+            notify(db,recipient,number,line,('Review requested' if partial else status)+' · '+item['invoice'])
+
+    except IntegrityError as error:
+        raise HTTPException(409, 'Another reviewer saved first. Reload the batch.') from error
+    return {'status': outcome, 'revision': version+1}
+
+
+app.include_router(api,prefix='/api/v1')
+app.include_router(api,prefix='/api',include_in_schema=False)
+app.include_router(routes(connection,require_admin,current_user))

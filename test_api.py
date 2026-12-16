@@ -1,3 +1,6 @@
+import os
+import uuid
+import guard
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,12 +16,28 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        engine = create_engine('sqlite:///' + str(Path(self.temp.name) / 'test.db'))
+        url=os.getenv('ML_TEST_POSTGRES')
+        if url:
+            name='ml_'+uuid.uuid4().hex
+            base=create_engine(url)
+            self.addCleanup(base.dispose)
+            def drop():
+                with base.begin() as db:
+                    db.exec_driver_sql('DROP SCHEMA '+name+' CASCADE')
+            with base.begin() as db:
+                db.exec_driver_sql('CREATE SCHEMA '+name)
+            self.addCleanup(drop)
+            engine=create_engine(url,connect_args={'options':'-c search_path='+name})
+        else:
+            engine = create_engine('sqlite:///' + str(Path(self.temp.name) / 'test.db'))
         self.addCleanup(engine.dispose)
         self.engine_patch = patch.object(main, 'engine', engine)
         self.engine_patch.start()
         self.addCleanup(self.engine_patch.stop)
-        self.client = self.enterContext(TestClient(main.app))
+        if hasattr(self,"seed_legacy"):
+            self.seed_legacy(engine)
+        main.app.state.limits=guard.Limits()
+        self.client = self.enterContext(TestClient(main.app, headers={'X-MatchLedger':'1'}))
 
     def register_admin(self):
         result = self.client.post('/api/auth/register',
@@ -78,3 +97,22 @@ class ApiTests(unittest.TestCase):
         self.client.post('/api/auth/logout')
         response=self.client.post('/api/auth/login',json={'email':'admin@example.com','password':'incorrect-password'})
         self.assertEqual(response.status_code,401)
+
+
+class DirectoryTests(unittest.TestCase):
+    setUp = ApiTests.setUp
+    register_admin = ApiTests.register_admin
+
+    def test_directory_access(self):
+        client = self.client
+        self.assertEqual(client.get('/api/users').status_code, 401)
+        self.register_admin()
+        auth = dict(email='reviewer@example.org', password='a-test-password')
+        self.assertEqual(client.post('/api/users', json=auth).status_code, 201)
+        users = client.get('/api/users').json()
+        self.assertEqual(len(users), 2)
+        self.assertEqual(set(users[0]), {'id', 'email', 'role'})
+        client.post('/api/auth/logout')
+        self.assertEqual(client.post('/api/auth/login', json=auth).status_code, 200)
+        self.assertEqual(client.get('/api/users').status_code, 403)
+        self.assertEqual(client.get('/api/settings/matching').status_code, 403)
