@@ -1,6 +1,21 @@
 # MatchLedger
 
-MatchLedger reconciles purchase orders, goods receipts and supplier invoices, then gives accounts payable a review queue for quantity and price exceptions. The app is built with FastAPI, SQLAlchemy, PostgreSQL or SQLite, and a responsive HTML dashboard.
+MatchLedger reconciles purchase orders, goods receipts and supplier invoices, then gives accounts payable a review queue for quantity and price exceptions. The app is built with FastAPI, SQLAlchemy, PostgreSQL or SQLite, and a React and TypeScript workspace.
+
+## React workspace
+
+Windows preview with Docker Desktop — double-click Start-MatchLedger.cmd. It starts a separate SQLite project on http://127.0.0.1:8010 with a fresh session secret on each launch. Stop matchledger-preview from Docker Desktop. Your main database and port 8000 are separate.
+
+Docker Compose builds the client with Node 24 and serves it from FastAPI on port 8000. For local SQLite development build the UI before starting Python.
+
+```sh
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+For live edits, run `npm run dev` in frontend while FastAPI runs on port 8000. Vite proxies API and sample downloads. Hash routes keep deep links working without a server rewrite. Without a build, FastAPI falls back to the previous HTML. Rebuild and restart FastAPI after changing the production assets.
 
 ## Start locally
 
@@ -28,22 +43,22 @@ Open http://localhost:8000 and create the first administrator. PostgreSQL data p
 
 ## Accounts and access
 
-The first account registered becomes the administrator. Open registration then closes. Administrators can create accounts through `POST /api/users`, sending JSON with `email`, `password` and a `role` of `reviewer` or `admin`. Passwords are hashed with scrypt. Sessions use signed, HTTP-only, SameSite cookies that expire after 12 hours. Reviewers can inspect and export reports. Administrators can also import batches and create accounts.
+The first account registered becomes the administrator. Open registration then closes. Administrators can create accounts through `POST /api/v1/users`, sending JSON with `email`, `password` and a `role` of `reviewer` or `admin`. Passwords are hashed with scrypt. Sessions use signed, HTTP-only, SameSite cookies that expire after 12 hours. Reviewers can inspect and export reports. Administrators can also import batches and create accounts.
 
-Example requests to create an administrator and then create a reviewer account:
+Sign in as an existing administrator and create a reviewer with these example requests. Substitute unique passwords and delete the cookie file after testing.
 
 ```sh
-curl -c cookies.txt -X POST http://localhost:8000/api/auth/login \
-  -H 'Content-Type: application/json' \
+curl -c cookies.txt -X POST http://localhost:8000/api/v1/auth/login \
+  -H 'X-MatchLedger: 1' -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.com","password":"your-admin-password"}'
-curl -b cookies.txt -X POST http://localhost:8000/api/users \
-  -H 'Content-Type: application/json' \
+curl -b cookies.txt -X POST http://localhost:8000/api/v1/users \
+  -H 'X-MatchLedger: 1' -H 'Content-Type: application/json' \
   -d '{"email":"reviewer@example.com","password":"use-a-unique-long-password","role":"reviewer"}'
 ```
 
 ## Reconcile files
 
-Choose **Match 3 files** and select `orders.csv`, `receipts.csv` and `invoices.csv` from this repository. Expected headers are:
+Choose **Upload → Match three files** and select `orders.csv`, `receipts.csv` and `invoices.csv` from this repository. Expected headers are:
 
 - Orders: `vendor,po,sku,ordered,po_price`
 - Receipts: `po,sku,received`
@@ -53,32 +68,79 @@ PO and SKU matching ignores case. Multiple receipts for a line are summed. The a
 
 The app flags billed quantities above the order, billed quantities above received goods, and unit price differences. Administrators can choose price and quantity overage tolerances (0–100%, up to two decimal places) from **Match rules**. Variances within those limits are marked **Within tolerance**; larger variances remain in the review queue. Tolerances default to 0%, apply to new imports, and do not change previously saved batches. Expected value uses the smallest of the ordered, received and billed quantities multiplied by the PO unit price. Calculations use integer paise. Discounts are also shown as a variance for review.
 
-Import a pre-joined file instead with the columns shown in `sample.csv`. The sample batch is available from the dashboard.
+Import a pre-joined file instead with the columns shown in `sample.csv`. Download the sample under **Upload → Combined CSV**. Importing creates a saved batch.
 
 ## PDF text extraction
 
-Sign in, choose **Extract PDF text**, and select an invoice. Searchable PDFs use their embedded text. Scanned PDFs use Tesseract and Poppler when installed. The Docker image includes both. Files must be PDFs under 8 MiB with five pages or fewer. Extracted text is shown for manual review and is not automatically converted into a batch. Check values against the original invoice before relying on OCR output.
+Sign in, choose **Upload → Invoice PDF**, and select an invoice. Searchable PDFs use their embedded text. Scanned PDFs use Tesseract and Poppler when installed. The Docker image includes both. Files must be PDFs under 8 MiB with five pages or fewer. Extracted text is shown for manual review and is not automatically converted into a batch. Check values against the original invoice before relying on OCR output.
 
 ## Analytics
 
-The dashboard summarizes all saved batches and shows monthly batch counts, line counts, exception counts and positive variance totals. Export the current filtered invoice lines to CSV.
+Overview groups invoice lines by vendor and invoice number within each batch. A possible duplicate counts as a flag even when prices and quantities agree. Flagged amount includes full billed totals. Potential savings sums positive line variances on flagged invoices. Repeat imports can inflate both metrics. Review a single batch or all imports. Export selected or filtered invoices from Invoices.
 
 ## API summary
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/auth/status` | Check if initial administrator setup is needed |
-| `POST /api/auth/register` | Create the first administrator |
-| `POST /api/auth/login` and `POST /api/auth/logout` | Sign in or out |
-| `POST /api/users` | Administrator creates an account |
-| `GET /api/batches` | List saved batches |
-| `POST /api/batches` | Import a pre-joined CSV or three CSV strings as JSON |
-| `GET /api/batches/{id}` | Read a batch, with `0` reserved for sample data |
-| `GET /api/analytics` | Aggregate saved batch metrics |
-| `GET /api/settings/matching` | Read administrator matching tolerances |
-| `PUT /api/settings/matching` | Save price and quantity tolerance percentages |
-| `POST /api/documents/extract` | Extract searchable or OCR text from a PDF |
+| `GET /api/v1/auth/status` | Check if initial administrator setup is needed |
+| `POST /api/v1/auth/register` | Create the first administrator |
+| `POST /api/v1/auth/login` and `POST /api/v1/auth/logout` | Sign in or out |
+| `GET /api/v1/users` | Administrator lists account IDs, emails and roles |
+| `GET /api/v1/batches/{id}/reviews` | Grouped invoices, duplicates and decision history |
+| `POST /api/v1/batches/{id}/reviews/{line}` | Decide with the current revision |
+| `POST /api/v1/users` | Administrator creates an account |
+| `GET /api/v1/batches` | List saved batches |
+| `POST /api/v1/batches` | Import a pre-joined CSV or three CSV strings as JSON |
+| `GET /api/v1/batches/{id}` | Read a batch, with `0` reserved for sample data |
+| `GET /api/v1/analytics` | Aggregate saved batch metrics |
+| `GET /api/v1/settings/matching` | Read administrator matching tolerances |
+| `PUT /api/v1/settings/matching` | Save price and quantity tolerance percentages |
+| `POST /api/v1/documents/extract` | Extract searchable or OCR text from a PDF |
 
 ## Scope and deployment notes
 
 This is a portfolio prototype for a single organization. It has account roles, PostgreSQL support and local document extraction. It does not connect to SAP, send invoices to an external OCR service, or approve payments. Review OCR output and reconciliation exceptions manually. For internet deployment, serve behind HTTPS, set `COOKIE_SECURE=true`, use a strong `SESSION_SECRET`, restrict administrator account creation, and configure database backups and request rate limits at the hosting layer.
+
+## Invoice approvals
+
+Open an invoice in Invoices. Admins and reviewers can approve or reject a whole invoice. Rejection requires a comment. Each decision records the reviewer, time in UTC and comment. Single-reviewer reversals preserve history. A completed multi-level approval is final. A stale decision returns HTTP 409. Reload to review the latest changes.
+
+Lines with the same vendor and invoice number are grouped ignoring case. Repeat imports have separate decisions. Decisions do not release payments or change match results.
+
+## Duplicate review and dashboard
+
+The review screen flags the same vendor and invoice number in other batches ignoring case. Approving a possible duplicate requires a comment. This is a warning with a recorded override, not a payment block. Existing decisions remain in history. A normalized vendor and invoice index supports cross-batch lookup.
+
+
+## Phase 2 operations
+
+In Settings, create a second reviewer. Under **Approval chains**, enter a threshold in rupees, choose two different accounts in order and save. Import a new batch. The highest threshold at or below the grouped invoice amount determines its chain. Each step has one assigned reviewer. Intermediate approvals leave the invoice pending and notify the next person. Rejections require a reason and reset the sequence for reconsideration. Rules apply only to future imports. Old invoices and amounts below the lowest threshold keep single-person review.
+
+| API under `/api/v1` | Access and filters |
+| --- | --- |
+| GET /invoices | Signed in. Filter by batch, vendor_id, q and status (Pending, Approved, Rejected) |
+| GET /vendors | Signed in. Search by q. Vendors are created on import |
+| GET /notifications | Personal inbox. Use unread=true for unread items |
+| POST /notifications/{id}/read | Only the recipient can mark an item read |
+| GET /audit | Administrators. Filter by action, for example invoice.reviewed |
+| GET and PUT /settings/approvals | Administrators. Save ordered user IDs and integer paise |
+
+The four collection endpoints above accept limit (1–100) and offset and return items and total. For example, `{"rules":[{"threshold_paise":1600000,"approvers":[1,2]}]}` starts two-person review at ₹16,000. Use real account IDs. Use an empty rules array to stop assigning chains on future imports.
+
+The old /api paths remain for pre-existing operations. All writes on both prefixes now require `X-MatchLedger: 1`. Keep the frontend and backend on the same origin. New passwords require 12–256 characters with at least five distinct characters and must exclude the account email. Rate limits are per client IP and process. Configure trusted proxy handling and shared throttling before scaling. JSON request logs include route, duration, status and request ID. The administrator audit history is stored in the same database and can be changed by a database administrator.
+
+## Upgrading
+
+Stop older writers and take an independent backup, especially for PostgreSQL. FastAPI runs Alembic at startup. To migrate separately, use `python -m alembic upgrade head` with the same environment as the server. The first upgrade from a file-based, unversioned Phase 1 SQLite ledger also creates a checked pre-phase2-*.sqlite3 snapshot beside the database. Keep backups private. To roll back, stop the server and restore the pre-upgrade backup with the old release. Never remove the preview volume during an upgrade.
+
+The Windows launcher reuses the Phase 1 preview volume. Sign in again after restarting. This release remains single-organization. The React dashboard loads all invoice pages for its charts and derived vendor risk scores. Notifications are in-app. AI extraction and production deployment are separate phases.
+
+## Verify
+
+For PostgreSQL tests set ML_TEST_POSTGRES to a disposable postgresql+psycopg:// connection with schema creation rights. Leave it unset for SQLite. Run `python -m unittest -q` from the repository root and `npm test` in frontend. For the browser smoke test install Playwright, Pillow, reportlab, Chromium, Poppler and Tesseract with English data. Build the client, then run the following from the root with port 8318 free. The script starts its own temporary SQLite server. Set CHROMIUM to an alternate Chromium executable if needed. Set AXE to the path of axe.min.js for accessibility diagnostics.
+
+```sh
+python -m pip install playwright pillow reportlab
+python -m playwright install chromium
+python -m tests.browser_smoke
+```

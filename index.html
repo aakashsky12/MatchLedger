@@ -25,24 +25,74 @@ article{overflow:hidden}.table-tools{display:flex;align-items:center;gap:10px;pa
 dialog{color:inherit;width:min(480px,94%);padding:26px;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow-wrap:anywhere}dialog::backdrop{background:#0d1e4066;backdrop-filter:blur(2px)}dialog p{padding:9px 0;border-bottom:1px solid var(--line)}dialog b{float:right;color:var(--ink)}dialog label{font-weight:600}dialog input{margin-top:7px}#matching-settings-dialog{width:min(520px,94%)}#matching-settings-form{display:grid;gap:14px}#matching-settings-form label{display:grid;gap:7px}#matching-settings-form input{width:100%;margin:0}#matching-settings-form .hint{font-size:12px;margin:0;padding:0;border:0}#settings-message{min-height:18px;color:var(--green);font-size:12px}#pdf-result textarea{border:1px solid var(--line);border-radius:8px;padding:12px}
 @media(max-width:850px){.app-shell{min-height:calc(100vh - 60px)}.sidebar{width:100%;padding:9px 4%;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;align-items:center;gap:5px}.side-label,.sidebar-foot{display:none}.side-link{padding:8px 10px}.workspace main{padding:26px 0 38px}}
 @media(max-width:760px){nav{height:60px}nav span{display:none}.page-head{align-items:flex-start;flex-direction:column}.actions{width:100%}.stats{grid-template-columns:1fr 1fr}.stat{padding:16px;border-bottom:1px solid var(--line)}.stat:nth-child(2){border-right:0}.stat:nth-child(3),.stat:nth-child(4){border-bottom:0}.stat strong{font-size:21px}.table-tools{align-items:stretch;flex-wrap:wrap}.table-tools select,.table-tools input{width:100%;min-width:0;margin:0}.filters{overflow:auto}.filters button{white-space:nowrap}.auth-layout{grid-template-columns:1fr}.auth-aside{padding:28px;min-height:215px}.auth-aside h2{font-size:23px;margin:28px 0 8px}.auth-note{display:none}.auth-form-wrap{padding:30px}.trend-wrap{height:94px}}
+#approvals{padding:20px;margin:18px 0}#approvals h2{margin:0 auto 0 0}
+#pending{color:#2446aa;font-weight:700;font-size:17px}
+#queue{max-height:340px;overflow:auto;margin-top:12px}
+.reviewrow{display:grid;grid-template-columns:1fr 1.5fr 1fr 96px auto;gap:14px;align-items:center;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.reviewrow em{text-align:center}.Rejected{background:#ffebea;color:#a43028}.Pending{background:#fff1dd;color:#894408}
+#decision textarea{display:block;width:100%;margin:8px 0 14px;border:1px solid #bcc7d7;border-radius:8px;padding:10px;font:inherit}
+#decision small{display:block}#reject,#decision-error{color:#ad3029}#events{max-height:165px;overflow:auto;margin-bottom:16px}
+#user{color:#526075}.side-link{border:0}article{background:white;border-radius:14px}
+@media(max-width:850px){.app-shell{flex-direction:column}.sidebar{flex:auto;overflow:auto;white-space:nowrap}.reviewrow{grid-template-columns:1fr 1fr}.side-icon{display:none}}
+[hidden],.signed header{display:none!important}
+:root{--blue:#2054cb;--muted:#53637b;--canvas:#f3f6fa}
+.signed .app-shell{min-height:100vh}.sidebar{background:#10213a;position:sticky;top:0;height:100vh;overflow:auto;flex-basis:228px;padding:24px 16px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:740;font-size:20px;color:white;letter-spacing:-.7px;margin:4px 10px 28px}.brand svg{width:30px}
+.sidebar a,.sidebar button{background:transparent;color:#cfdbeb;border:0;text-align:left;font-size:14px;padding:12px 15px}
+.sidebar .active,.sidebar a:hover,.sidebar button:hover{background:#203c59;color:#81f1d8}
+.sidebar .active{box-shadow:inset 3px 0 #62e1c0}.side-label{color:#92abc6;margin-top:12px}.sidebar-foot{border-color:#324662;overflow-wrap:anywhere}#user{color:#cbd8e6;display:block}
+.workspace main{display:flex!important;flex-direction:column;width:min(93%,1350px);padding-top:32px}
+.page-head{align-items:center;flex-wrap:wrap;margin-bottom:20px}.context{margin-bottom:18px}#outstanding{margin-left:auto;color:#314e7c;font-weight:600}
+#dupes,.risk{color:#994609;background:#fff1db}#dupes{border-color:#ffdaad}.risk{display:block;padding:3px 6px;border-radius:6px;width:fit-content;margin:4px 0}
+#error:empty{display:none}.stats{order:-1;background:none;border:none;box-shadow:none;gap:14px;margin:0 0 18px}
+.page-head,.context,#error{order:-2}.stat{background:white;border:1px solid var(--line)!important;border-radius:14px;padding:18px 20px}
+.stat:first-child{background:#163554}.stat:first-child *{color:white}.stat strong{font-size:clamp(20px,2vw,30px)}
+#insights{display:grid;grid-template-columns:2fr 3fr;gap:18px;margin-bottom:18px}.insight{padding:20px 24px;min-width:0}
+main h2{font-size:17px;margin-bottom:14px}article h2{margin:18px 18px 0}
+#ring,#ring b{display:grid;place-items:center;border-radius:100%}#ring{width:120px;height:120px}#ring b{background:white;width:94px;height:94px;font-size:24px}
+#legend{line-height:2.2;font-weight:600;font-size:13px}#legend div:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:#07886f}#legend div+div:before{background:#ffbf59}
+#vendors button{width:100%;text-align:left;border:none;font-size:13px;padding:4px 0;overflow-wrap:anywhere}#vendors b{float:right}#vendors button div{height:6px;background:#5179e1;border-radius:5px;margin-top:5px}
+#decision{width:min(560px,96%)}.compare{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:#f2f6fb;padding:14px;margin:10px 0;border-radius:10px}
+.table-tools{flex-wrap:wrap}#queue{max-height:60vh}.reviewrow{gap:10px}#analytics{padding-bottom:38px}.trend-wrap{overflow-x:auto;height:190px;padding:25px 0 30px}.barcol{min-width:48px}.barcol i{position:absolute;bottom:100%;width:100%;text-align:center;font-style:normal}
+@media(max-width:1050px){.stats{grid-template-columns:1fr 1fr}.sidebar{flex-basis:186px}.brand{font-size:16px}}
+@media(max-width:850px){.sidebar{height:auto;position:static;flex:0 0 auto;padding:8px;flex-wrap:wrap;gap:2px}.sidebar a,.sidebar button{font-size:12px;padding:8px}.brand{width:100%;margin:5px}.sidebar-foot{display:block;margin:0;padding:0;border:0}#user{display:none}#insights{grid-template-columns:1fr}.context select{width:100%}#outstanding{margin:0}.stat{padding:12px}.stats{gap:8px}.analytics-head{flex-wrap:wrap}.workspace main{padding-top:18px}#trend{justify-content:safe center}}
 </style>
 <header><nav><svg viewBox="0 0 32 32" fill="none" stroke="#61e4c1" stroke-width="3"><path d="M2 7h19M2 15h12M2 23h8M15 21l5 5L31 12"/></svg><b>MatchLedger</b><span>Procurement &nbsp; / &nbsp; Accounts payable</span></nav></header>
 <section id="gate"><div class="auth-layout"><aside class="auth-aside"><div class="auth-brand"><svg viewBox="0 0 32 32" fill="none" stroke="#61e4c1" stroke-width="3"><path d="M2 7h19M2 15h12M2 23h8M15 21l5 5L31 12"/></svg>MatchLedger</div><div><h2>Clear, confident invoice reconciliation.</h2><p>Bring purchase orders, receipts and invoices together in one review workspace.</p></div><div class="auth-note">SECURE WORKSPACE · ACCOUNTS PAYABLE</div></aside><div class="auth-form-wrap"><h1>Welcome back</h1><p id="gate-note">Sign in with your account.</p><form id="auth-form"><label>Email<input required type="email" name="email" autocomplete="username" placeholder="you@company.com"></label><label>Password<input required type="password" name="password" minlength="10" autocomplete="current-password" placeholder="Enter your password"></label><button class="primary" id="auth-submit">Sign in</button><p id="auth-error" role="alert"></p></form></div></div></section>
-<div class="app-shell" id="app-shell"><aside class="sidebar"><div class="side-label">WORKSPACE</div><a class="side-link active" href="#overview"><span class="side-icon">⌂</span>Overview</a><a class="side-link" href="#analytics"><span class="side-icon">▥</span>Analytics</a><a class="side-link" href="#reconciliation"><span class="side-icon">≋</span>Invoice review</a><div class="sidebar-foot"><b>MatchLedger</b>Accounts payable workspace</div></aside><div class="workspace">
-<main>
-<div class="page-head"><div><div class="eyebrow">Accounts payable / Operations</div><h1>Invoice reconciliation</h1><p>Review invoice lines against purchase orders and goods receipts.</p></div><div class="actions"><button id="matching-settings">Match rules</button><a href="/sample.csv">Download sample CSV</a><button id="upload">Import CSV</button><button class="primary" id="join">＋ Match 3 files</button><input type="file" hidden id="file" accept=".csv"></div></div>
-<div class="bar" style="justify-content:flex-end;margin:-12px 0 18px"><label id="pdf-label">Extract text from PDF <input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden></label><span id="user"></span><button id="logout">Sign out</button></div>
+<div class="app-shell" id="app-shell"><aside class="sidebar">
+<div class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="#64ead0" stroke-width="3"><path d="M2 7h19M2 15h12M2 23h8M15 21l5 5L31 12"/></svg>MatchLedger</div>
+<div class="side-label">WORKSPACE</div>
+<a class="side-link active" href="#overview">Overview</a>
+<a class="side-link" href="#reconciliation">Invoice lines</a>
+<a class="side-link" href="#approvals">Approvals</a>
+<a class="side-link" href="#analytics">Analytics</a>
+<div class="side-label">TOOLS</div>
+<button id="matching-settings">Match rules</button>
+<button onclick="document.getElementById('pdf-file').click()">Extract PDF text</button>
+<input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden>
+<a href="/sample.csv">Sample CSV ↓</a>
+<div class="sidebar-foot"><span id="user"></span><button id="logout">Sign out</button></div></aside>
+<div class="workspace"><main id="overview">
+<div class="page-head"><div><div class="eyebrow">Accounts payable</div><h1>Reconciliation overview</h1></div>
+<div class="actions"><button id="upload">↑ Import CSV</button><button class="primary" id="join">＋ Match 3 files</button><input type="file" hidden id="file" accept=".csv"></div></div>
+<div class="bar context"><select id="batch" aria-label="Batch"></select><button id="dupes" hidden></button><span id="outstanding"></span></div>
 <p id="error" role="alert"></p>
+<section id="insights"><div class="card insight"><h2>Match rate</h2><div class="bar"><div id="ring"></div><div id="legend"></div></div></div>
+<div class="card insight"><h2>Excess billed by vendor</h2><div id="vendors"></div></div></section>
 <section id="analytics" class="card"><div class="analytics-head"><div><div class="analytics-title">Saved batch activity</div><div class="analytics-copy">Exception trend across recent imports</div></div><div id="analytics-summary"></div></div><div class="trend-wrap"><div id="trend" aria-label="Monthly exception trend"></div></div></section>
 <section class="stats card"><div class="stat"><span class="stat-label">Invoice lines</span><strong></strong></div><div class="stat"><span class="stat-label">Matched</span><strong></strong></div><div class="stat"><span class="stat-label">Needs review</span><strong></strong></div><div class="stat"><span class="stat-label">Excess billed¹</span><strong></strong></div></section>
-<article id="reconciliation">
-<div class="table-tools"><select id="batch" aria-label="Batch" class="space"></select>
+<section class="card" id="approvals">
+<div class="bar"><h2>Invoice approvals</h2><span id="pending" role="status"></span>
+<select id="state" aria-label="Filter approvals"><option>All statuses</option><option>Pending</option><option>Approved</option><option>Rejected</option><option>Possible duplicates</option></select></div>
+<small id="scope"></small><div id="queue"></div></section>
+<article class="card" id="reconciliation"><h2>Invoice lines</h2>
+<div class="table-tools">
 <div class="filters">
 <button class="active" data-mode="All">All</button><button data-mode="Review">Needs review</button><button data-mode="Matched">Matched</button>
 </div><input id="search" type="search" aria-label="Search" placeholder="Search vendor, ID or SKU"></div>
 <div class="scroll"><table><thead><tr><th>Invoice / PO</th><th>Vendor / SKU</th><th>Billed</th><th>Variance</th><th>Match result</th><th>Details</th></tr></thead><tbody></tbody></table></div>
 <footer><span id="count" class="space"></span><button id="export">↓ Export filtered CSV</button></footer></article>
-<p style="font-size:11px;margin-top:12px">¹ Sum of positive line variances across the selected batch. Amounts shown in INR before tax.</p>
+<p id="footnote" style="font-size:11px;margin-top:12px">¹ Sum of positive line variances across the selected batch. Amounts shown in INR before tax.</p>
 </main>
 </div></div>
 <dialog id="matching-settings-dialog"><form id="matching-settings-form">
@@ -63,12 +113,20 @@ dialog{color:inherit;width:min(480px,94%);padding:26px;border:1px solid var(--li
 <p role="alert" id="problem"></p>
 <button class="primary">Reconcile batch</button></form></dialog>
 <dialog id="pdf-result"><button style="float:right" onclick="this.parentNode.close()">Close</button><h2>Extracted PDF text</h2><p>Check all values against the original before using them.</p><textarea readonly rows="16" style="width:100%;font:13px ui-monospace,monospace"></textarea></dialog>
+<dialog id="decision" aria-labelledby="invoice-title">
+<button style="float:right" onclick="this.closest('dialog').close()">Close</button>
+<h2 id="invoice-title"></h2><div id="invoice-info"></div>
+<h3>Decision history</h3><div id="events"></div>
+<label>Comment (required to reject)<textarea id="note" rows="3" maxlength="500"></textarea></label>
+<div class="bar"><button id="reject">Reject</button><button class="primary" id="approve">Approve</button></div>
+<div role="alert" id="decision-error"></div></dialog>
 <dialog id="detail"><button style="float:right" onclick="this.parentNode.close()">Close</button><h2></h2><div></div></dialog>
 <script>
 const $=s=>document.querySelector(s), money=n=>(n/100).toLocaleString('en-IN',{style:'currency',currency:'INR'});
 let rows=[], visible=[], mode='All';
 async function api(path,options){
  const url=path.startsWith('/api/')?path:'/api/batches'+path;
+ options={...options,headers:{...options?.headers,'X-MatchLedger':'1'}};
  const response=await fetch(url,options), data=response.status===204?{}:await response.json();
  if(!response.ok) throw Error(data.detail);
  return data;
@@ -105,7 +163,7 @@ $('#matching-settings-form').onsubmit=async e=>{
    price_tolerance_percent:values.get('price_tolerance_percent'),
    quantity_tolerance_percent:values.get('quantity_tolerance_percent')
   })});
-  $('#settings-message').textContent='Rules saved. They will apply to new imports.';
+  if($('#batch').value==='0')load('0').catch(showError);$('#settings-message').textContent='Rules saved. They will apply to new imports.';
   setTimeout(()=>$('#matching-settings-dialog').close(),700);
  }catch(err){$('#settings-message').textContent=err.message}
  finally{button.disabled=false}
@@ -114,28 +172,64 @@ async function loadAnalytics(){
  const a=await api('/api/analytics');
  $('#analytics-summary').textContent=`${a.batches} ${a.batches===1?'batch':'batches'} · ${a.lines} invoice lines · ${a.exceptions} exceptions · ${money(a.excess_billed_paise)} excess billed`;
  const max=Math.max(1,...a.by_month.map(x=>x.exceptions));$('#trend').replaceChildren();
- for(const month of a.by_month.slice(-8)){const bar=document.createElement('div');bar.className='barcol';bar.style.height=Math.max(6,month.exceptions/max*100)+'%';bar.title=`${month.month}: ${month.exceptions} exceptions`;add(bar,'span',month.month);$('#trend').append(bar)}
+ $('.trend-wrap').hidden=!a.by_month.length;for(const month of a.by_month.slice(-8)){const bar=document.createElement('div');bar.className='barcol';bar.style.height=(month.exceptions/max*100)+'%';bar.title=`${month.month}: ${month.exceptions} exceptions`;add(bar,'span',month.month);add(bar,'i',month.exceptions);$('#trend').append(bar)}
 }
 async function load(id){
- const data=await api('/'+id);
+ $('#queue').replaceChildren();$('#pending').textContent='';$('#scope').textContent='';
+ invoices=[];rows=[];render();$('#dupes').hidden=true;
+ for(const el of document.querySelectorAll('.stat strong,#outstanding,#ring,#legend,#vendors'))el.replaceChildren();
+ $('#ring').style.background='#edf1f5';
+ const [data,list]=await Promise.all([api('/'+id),Number(id)?api('/'+id+'/reviews'):[]]);
  if($('#batch').value!==String(id))return;
- rows=data;
+ rows=data;invoices=list;$('#state').selectedIndex=0;renderQueue();
  $('#search').value='';
  $('[data-mode="All"]').click();
  const flagged=rows.filter(r=>r.issues.length).length;
  const stats=[rows.length,rows.length-flagged,flagged,money(rows.reduce((a,r)=>a+Math.max(0,r.variance),0))];
- document.querySelectorAll('strong').forEach((el,i)=>el.textContent=stats[i]);
+ document.querySelectorAll('.stat strong').forEach((el,i)=>el.textContent=stats[i]);insights(flagged);
 }
 async function refresh(id){
  const list=await api('');
- $('#batch').replaceChildren(...list.map(b=>new Option('Batch #'+b.id+' · '+b.created+' UTC',b.id)),new Option('Sample batch',0));
+ $('#batch').replaceChildren(...list.map(b=>new Option('Batch #'+b.id+' · '+new Date(/[zZ]|[+-]\d\d:\d\d$/.test(b.created)?b.created:b.created+'Z').toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}),b.id)),new Option('Sample batch',0));
  $('#batch').value=id??list[0]?.id??0;
  await load($('#batch').value);
 }
 $('#batch').onchange=e=>load(e.target.value).catch(showError);
-document.querySelectorAll('.side-link').forEach(link=>link.onclick=()=>{
- document.querySelector('.side-link.active')?.classList.remove('active');link.classList.add('active');
-});
+function route(){
+ const pages={overview:'Reconciliation overview',analytics:'Analytics',approvals:'Invoice approvals',reconciliation:'Invoice lines'};
+ const hash=location.hash.slice(1), page=Object.hasOwn(pages,hash)?hash:'overview';
+ $('main h1').textContent=pages[page];
+ for(const el of document.querySelectorAll('.side-link'))el.classList.toggle('active',el.hash==='#'+page);
+ $('#analytics').hidden=page!=='analytics';
+ $('#insights').hidden=!['overview','analytics'].includes(page);
+ $('.stats').hidden=page==='approvals';
+ $('#approvals').hidden=page!=='approvals';
+ $('#reconciliation').hidden=!['overview','reconciliation'].includes(page);
+ $('#footnote').hidden=page==='approvals';
+ window.scrollTo(0,0);
+}
+document.querySelectorAll('.side-link').forEach(el=>el.onclick=e=>{e.preventDefault();history.pushState(null,'',el.hash);route()});
+window.onpopstate=route;
+$('#dupes').onclick=()=>{history.pushState(null,'','#approvals');route();$('#state').value='Possible duplicates';renderQueue()};
+function insights(flagged){
+ const pct=rows.length?Math.round(100*(rows.length-flagged)/rows.length):0;
+ $('#ring').style.background='conic-gradient(#07886f '+pct+'%,#ffe0ad 0)';
+ $('#ring').replaceChildren();add($('#ring'),'b',pct+'%');
+ $('#legend').replaceChildren();
+ add($('#legend'),'div',(rows.length-flagged)+' matched');
+ add($('#legend'),'div',flagged+' need review');
+ const sums=new Map();
+ for(const line of rows)if(line.variance>0)sums.set(line.vendor,(sums.get(line.vendor)||0)+line.variance);
+ const top=[...sums].sort((a,b)=>b[1]-a[1]).slice(0,3);
+ const box=$('#vendors');box.replaceChildren();
+ if(!top.length)add(box,'small','No positive variances in this batch.');
+ for(const [vendor,value] of top){
+  const btn=add(box,'button',vendor);add(btn,'b',money(value));add(btn,'div','').style.width=value/top[0][1]*100+'%';
+  btn.onclick=()=>{history.pushState(null,'','#reconciliation');route();$('#search').value=vendor;$('[data-mode="All"]').click()};
+ }
+ const count=invoices.filter(i=>i.duplicates?.length).length;
+ $('#dupes').hidden=!count;$('#dupes').textContent=count+' possible duplicate'+(count===1?'':'s')+' →';
+}
 $('#join').onclick=()=>$('#sources').showModal();
 $('#sources form').onsubmit=async e=>{
  e.preventDefault();
@@ -146,7 +240,7 @@ $('#sources form').onsubmit=async e=>{
   for(const [name,file] of new FormData(form)) data[name]=await file.text();
   const batch=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   $('#sources').close();form.reset();$('#error').textContent='';
-  await refresh(batch.id);
+  await Promise.all([refresh(batch.id),loadAnalytics()]);
  }catch(err){$('#problem').textContent=err.message}
  finally{e.submitter.disabled=false}
 };
@@ -156,7 +250,7 @@ $('#file').onchange=async e=>{
  e.target.value=''; $('#error').textContent='';
  try{
   const batch=await api('',{method:'POST',headers:{'Content-Type':'text/csv'},body:file});
-  await refresh(batch.id);
+  await Promise.all([refresh(batch.id),loadAnalytics()]);
  }catch(err){showError(err)}
 };
 $('#pdf-file').onchange=async e=>{
@@ -200,7 +294,7 @@ function render(){
  $('#export').disabled=!visible.length;
 }
 document.querySelectorAll('[data-mode]').forEach(btn=>btn.onclick=()=>{
- $('.active').classList.remove('active');btn.classList.add('active');mode=btn.dataset.mode;render();
+ $('.filters .active').classList.remove('active');btn.classList.add('active');mode=btn.dataset.mode;render();
 });
 $('#search').oninput=render;
 $('#export').onclick=()=>{
@@ -210,10 +304,70 @@ $('#export').onclick=()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));
  a.download='reconciliation.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
-enter().then(()=>api('/api/auth/me')).then(user=>{
- gate.style.display='none';shell.style.display='flex';main.style.display='block';$('#user').textContent=`${user.email} · ${user.role}`;
+let invoices=[];
+function renderQueue(){
+ const id=$('#batch').value, box=$('#queue'), filter=$('#state').value;
+ box.replaceChildren();
+ const pending=invoices.filter(i=>i.status==='Pending');
+ $('#pending').textContent=invoices.length?pending.length+' pending · '+money(pending.reduce((sum,i)=>sum+i.total,0)):'';
+ $('#outstanding').textContent=$('#pending').textContent;
+ $('#scope').textContent=invoices.length?'Batch #'+id+' · Decisions cover all lines of an invoice from the same vendor.':'Select a saved batch to review invoices.';
+ for(const item of invoices){
+  if(filter==='Possible duplicates'?!item.duplicates?.length:filter!=='All statuses'&&filter!==item.status)continue;
+  const row=add(box,'div','');row.className='reviewrow';
+  const label=add(row,'b',item.invoice);
+  if(item.duplicates?.length)add(label,'small','Possible duplicate').className='risk';
+  if(item.lines.some(n=>rows[n].issues.length))add(label,'small','Match exception').className='risk';
+  add(row,'span',item.vendor);add(row,'span',money(item.total));
+  add(row,'em',item.status).className=item.status;
+  add(row,'button',item.history.length?'History & review':'Review').onclick=()=>review(item,id);
+ }
+ if(invoices.length&&!box.children.length)add(box,'small','No invoices with this status.');
+}
+$('#state').onchange=renderQueue;
+function review(item,id){
+ const dialog=$('#decision'), info=$('#invoice-info'), log=$('#events'), error=$('#decision-error');
+ $('#invoice-title').textContent=item.invoice;info.replaceChildren();log.replaceChildren();
+ $('#note').value='';error.textContent='';
+ add(info,'b',money(item.total));add(info,'span',item.vendor+' · '+item.status);
+ if(item.duplicates?.length)add(info,'p','Possible duplicate in batch '+item.duplicates.map(n=>'#'+n).join(', ')+'. Explain any approval in the comment.').className='risk';
+ for(const index of item.lines){
+  const line=rows[index];
+  add(info,'p',line.po+' · '+line.sku+' · '+money(line.total));
+  const grid=add(info,'div','');grid.className='compare';
+  for(const [name,val] of [['Ordered',line.ordered],['Received',line.received],['Billed',line.billed],['PO price',money(line.price)],['Unit billed',money(line.rate)],['Expected',money(line.expected)]]){
+   const cell=add(grid,'div','');add(cell,'small',name);add(cell,'span',val);
+  }
+  add(info,'small',resultLabel(line)+' · Variance '+money(line.variance));
+ }
+ if(!item.history.length)add(log,'small','No decisions yet.');
+ for(const event of [...item.history].reverse()){
+  add(log,'p',event.status+' · '+event.email);
+  add(log,'small',event.created.replace('T',' ').split('.')[0]+' UTC');
+  if(event.comment)add(log,'div',event.comment);
+ }
+ const approve=$('#approve'), reject=$('#reject');
+ function enable(){approve.disabled=item.status==='Approved';reject.disabled=item.status==='Rejected'}
+ enable();
+ async function save(status){
+  approve.disabled=reject.disabled=true;
+  try{
+   await api('/'+id+'/reviews/'+item.id,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({status,comment:$('#note').value,revision:item.history.length})});
+   dialog.close();
+   if($('#batch').value===id){
+    const updated=await api('/'+id+'/reviews');
+    if($('#batch').value===id){invoices=updated;renderQueue();insights(rows.filter(r=>r.issues.length).length)}
+   }
+  }catch(err){if(dialog.open){error.textContent=err.message;enable()}else showError(err)}
+ }
+ approve.onclick=()=>save('Approved');reject.onclick=()=>save('Rejected');
+ dialog.showModal();
+}
+api('/api/auth/me').then(user=>{
+ document.body.classList.add('signed');route();gate.style.display='none';shell.style.display='flex';main.style.display='block';$('#user').textContent=`${user.email} · ${user.role}`;
  if(user.role!=='admin'){$('#upload').hidden=true;$('#join').hidden=true;}
  if(user.role!=='admin')$('#matching-settings').hidden=true;
  return Promise.all([refresh().catch(showError),loadAnalytics().catch(showError)])
-}).catch(err=>{if(err.message!=='Sign in to continue')showError(err);enter().catch(showError)});
+}).catch(err=>{if(err.message!=='Sign in to continue')showError(err);enter().catch(e=>{gate.style.display='block';$('#auth-error').textContent='Cannot connect. Open MatchLedger at http://localhost:8000'})});
 </script></html>

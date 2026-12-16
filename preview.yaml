@@ -1,0 +1,16 @@
+services:
+  preview:
+    build: .
+    ports:
+      - "127.0.0.1:8010:8000"
+    environment:
+      SESSION_SECRET: ${PREVIEW_SECRET:?Generate a temporary secret with Start-MatchLedger.cmd}
+    volumes:
+      - preview-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+volumes:
+  preview-data:
