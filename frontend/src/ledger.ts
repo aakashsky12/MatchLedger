@@ -10,6 +10,8 @@ export type Line = {
   po: string;
   ordered: number;
   received: number;
+  original_received?: number | null;
+  combined_billed?: number | null;
   billed: number;
   price: number;
   rate: number;
@@ -37,7 +39,10 @@ type Review = {
   lines: number[];
   duplicates: number[];
   total: number;
-  status: Decision | "Pending";
+  status: Decision | "Pending" | "Superseded";
+  replaces?: string | null;
+  replaced_by?: string | null;
+  correction_reason?: string | null;
   history: {
     status: Decision;
     email: string;
@@ -266,6 +271,13 @@ export function progress(
 
 export function explain(line: Line) {
   const reasons: string[] = [];
+  if (
+    line.combined_billed &&
+    line.issues.includes("Combined billing exceeds supply")
+  )
+    reasons.push(
+      `Different bills claim ${line.combined_billed} units for this order line. The order is for ${line.ordered} units and ${line.received} have arrived. Check the bills together before approval.`,
+    );
   if (line.billed > line.received)
     reasons.push(
       `The supplier billed for ${line.billed} units, but the receipt records ${line.received}. Verify delivery of the remaining ${line.billed - line.received}.`,

@@ -1,3 +1,4 @@
+import { Resolution } from "./resolution";
 import { Approvals, Audit, InboxFeed } from "./operations";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -200,6 +201,7 @@ export function Invoices({ rows }: { rows: Invoice[] }) {
               "Pending",
               "Approved",
               "Rejected",
+              "Superseded",
             ].map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -312,6 +314,12 @@ export function Detail({ rows, user }: { rows: Invoice[]; user: User }) {
         </div>
         <h2>{money(r.total)}</h2>
       </div>
+      <Resolution
+        key={r.key}
+        invoice={r}
+        previous={rows.find((bill) => bill.key === r.replaces)}
+        user={user}
+      />
       {!!r.duplicates.length && (
         <div className="panel warn">
           Same vendor and invoice number in{" "}
@@ -358,6 +366,11 @@ export function Detail({ rows, user }: { rows: Invoice[]; user: User }) {
                   <td>{l.ordered}</td>
                   <td className={l.received < l.billed ? "warn" : ""}>
                     {l.received}
+                    {l.original_received != null && (
+                      <small className="block muted">
+                        Originally recorded as {l.original_received}
+                      </small>
+                    )}
                   </td>
                   <td
                     className={
@@ -405,7 +418,11 @@ export function Detail({ rows, user }: { rows: Invoice[]; user: User }) {
   );
 }
 function Review({ r, user }: { r: Invoice; user: User }) {
-  const locked = !!r.chain?.length && r.next_user !== user.id;
+  const archived = r.status === "Superseded";
+  const locked = archived || (!!r.chain?.length && r.next_user !== user.id);
+  const overbilled = r.items.some((item) =>
+    item.issues.includes("Combined billing exceeds supply"),
+  );
   const [comment, set] = useState(""),
     [busy, wait] = useState(false);
   async function save(status: "Approved" | "Rejected") {
@@ -429,7 +446,7 @@ function Review({ r, user }: { r: Invoice; user: User }) {
           <h2>Review decision</h2>
           <Badge label={r.status} />
         </div>
-        {!!r.chain?.length && (
+        {!archived && !!r.chain?.length && (
           <div>
             <p>
               {r.completed_steps} of {r.chain.length} steps approved
@@ -448,10 +465,16 @@ function Review({ r, user }: { r: Invoice; user: User }) {
             )}
           </div>
         )}
+        {overbilled && !archived && (
+          <p className="warn">
+            Resolve the combined billing issue before approval.
+          </p>
+        )}
         <label>
           Reviewer comment
           <textarea
             maxLength={500}
+            disabled={archived}
             value={comment}
             onChange={(e) => set(e.target.value)}
             placeholder="Required for rejection or duplicate approval"
@@ -459,7 +482,7 @@ function Review({ r, user }: { r: Invoice; user: User }) {
         </label>
         <div className="flex gap-3">
           <Button
-            disabled={locked || busy || r.status === "Approved"}
+            disabled={locked || busy || overbilled || r.status === "Approved"}
             onClick={() => save("Approved")}
           >
             <Check />

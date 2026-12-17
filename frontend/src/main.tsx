@@ -75,6 +75,7 @@ function Workspace({
     return () => media.removeEventListener("change", close);
   }, []);
   const rows = ledger.data || [];
+  const active = rows.filter((r) => r.status !== "Superseded");
   const alerts = rows.filter((r) => r.issues.length && r.status === "Pending");
   const name = links.find(([url]) => pathname.startsWith("/" + url))?.[1];
   return (
@@ -198,14 +199,17 @@ function Workspace({
               <Routes>
                 <Route
                   path="/dashboard"
-                  element={<Dashboard rows={rows} user={user} />}
+                  element={<Dashboard rows={active} user={user} />}
                 />
                 <Route path="/invoices" element={<Invoices rows={rows} />} />
                 <Route
                   path="/invoices/:id"
                   element={<Detail user={user} rows={rows} />}
                 />
-                <Route path="/vendors/:id?" element={<Vendors rows={rows} />} />
+                <Route
+                  path="/vendors/:id?"
+                  element={<Vendors rows={active} />}
+                />
                 <Route path="/upload" element={<Upload user={user} />} />
                 <Route
                   path="/notifications"
