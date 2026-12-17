@@ -15,3 +15,9 @@ tests/
 
 models/
 *.gguf
+
+.github/
+docs/
+requirements-dev.txt
+.env.*
+*.bundle

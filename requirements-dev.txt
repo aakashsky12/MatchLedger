@@ -1,0 +1,5 @@
+-r requirements.txt
+ruff>=0.11,<1
+playwright>=1.51,<2
+reportlab>=4,<5
+Pillow>=11,<13

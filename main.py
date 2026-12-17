@@ -60,9 +60,13 @@ COOKIE_SECURE = os.getenv('COOKIE_SECURE', 'false').lower() == 'true'
 signer = URLSafeTimedSerializer(SECRET, salt='matchledger-session-v1')
 
 
+def production_mode():
+    return os.getenv('ENVIRONMENT', 'development').lower() == 'production'
+
+
 @app.on_event('startup')
 def validate_security_settings():
-    if os.getenv('ENVIRONMENT', 'development').lower() == 'production':
+    if production_mode():
         if not os.getenv('SESSION_SECRET') or len(SECRET) < 32 or SECRET.startswith(('replace-with-', 'local-development-')):
             raise RuntimeError('Set SESSION_SECRET to a unique random value of at least 32 characters')
         if not COOKIE_SECURE:
@@ -187,6 +191,8 @@ def sample():
 
 @api.get('/auth/status', response_model=schema.Setup)
 def auth_status():
+    if production_mode():
+        return {'setup_required': False}
     with connection() as db:
         count = db.execute(text('SELECT COUNT(*) FROM users')).scalar_one()
     return {'setup_required': count == 0}
@@ -194,6 +200,8 @@ def auth_status():
 
 @api.post('/auth/register', status_code=201, response_model=schema.Account)
 async def register(request: Request, response: Response):
+    if production_mode():
+        raise HTTPException(403, 'An operator provisions the first account in production.')
     try:
         data = await request.json()
         email, password = data.get('email', '').strip().lower(), data.get('password', '')

@@ -12,10 +12,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils t
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
+COPY *.py *.csv index.html alembic.ini ./
+COPY migrations/ ./migrations/
+COPY scripts/ ./scripts/
 COPY --from=ui /ui/dist /app/frontend/dist
 RUN useradd --system --uid 10001 appuser && mkdir -p /data && chown appuser /data
 USER appuser
 ENV LEDGER_DB=/data/ledger.sqlite3
 EXPOSE 8000
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \
+    CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

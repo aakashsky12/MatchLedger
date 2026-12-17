@@ -2,6 +2,30 @@
 
 MatchLedger reconciles purchase orders, goods receipts and supplier invoices, then gives accounts payable a review queue for quantity and price exceptions. The app is built with FastAPI, SQLAlchemy, PostgreSQL or SQLite, and a React and TypeScript workspace.
 
+## Phase 4 | Build, test and deploy
+
+- [Deployment and demo setup](docs/deployment.md) covers Render, local SQLite seeding and release verification.
+- [CI workflow](.github/workflows/ci.yml) checks SQLite and PostgreSQL 17, React unit tests, the TypeScript build, Chromium workflows, accessibility and the Docker Compose startup.
+- Run the checks locally with `python -m pip install -r requirements-dev.txt`, `python -m unittest -v`, `npm --prefix frontend ci`, `npm --prefix frontend test` and `npm --prefix frontend run build`. To run Chromium tests, install Playwright Chromium with `python -m playwright install chromium`, install Poppler, Tesseract and DejaVu Sans, then run `python -m tests.browser_smoke` from the repo root.
+
+![MatchLedger dashboard with synthetic reconciliation data](docs/dashboard.png)
+
+### Architecture
+
+```mermaid
+flowchart LR
+    UI["React workspace"] --> API["FastAPI"]
+    API --> Engine["Three-way matching"]
+    API --> OCR["PDF extraction and OCR"]
+    API --> DB["PostgreSQL or SQLite"]
+    OCR --> Draft["Editable invoice draft"]
+    AI["Optional local model"] --> Draft
+```
+
+### Interview pitch
+
+I built MatchLedger to help accounts payable teams identify overbilling before payment. It joins purchase orders and receipts with invoices, calculates variances in integer paise and routes exceptions to the right reviewers. PDF extraction uses source checks so that a model disagreement becomes a review task. I tested migration, approvals and session permissions on SQLite and PostgreSQL, and used Chromium to test the end-to-end workflow.
+
 ## Phase 3 | Invoice review
 
 Open Docker Desktop and launch `Start-MatchLedger-AI.cmd` on Windows. The first run downloads the Qwen2.5 0.5B Instruct Q4_K_M model (491 MB) and checks its SHA-256. The preview uses the existing matchledger-preview volume and opens http://127.0.0.1:8010. Use `Start-MatchLedger.cmd` for OCR and label extraction without AI.
@@ -50,11 +74,11 @@ Install Docker Desktop, copy `.env.example` to `.env`, and replace both example 
 docker compose up --build -d
 ```
 
-Open http://localhost:8000 and create the first administrator. PostgreSQL data persists in the `matchledger-data` volume. The app builds its connection URL from separate settings, so generated passwords can include punctuation. Set `ENVIRONMENT=production` and `COOKIE_SECURE=true` when serving over HTTPS. Keep `.env` private and back up the database volume.
+Open http://localhost:8000 and create the first administrator. PostgreSQL data persists in the `matchledger-data` volume. The app builds its connection URL from separate settings, so generated passwords can include punctuation. For an HTTPS deployment, follow the [deployment guide](docs/deployment.md) to provision the initial administrator. Keep `.env` private and back up the database volume.
 
 ## Accounts and access
 
-The first account registered becomes the administrator. Open registration then closes. Administrators can create accounts through `POST /api/v1/users`, sending JSON with `email`, `password` and a `role` of `reviewer` or `admin`. Passwords are hashed with scrypt. Sessions use signed, HTTP-only, SameSite cookies that expire after 12 hours. Reviewers can inspect and export reports. Administrators can also import batches and create accounts.
+In development, the first account registered becomes the administrator. Open registration then closes. Production provisions the initial administrator through `python -m scripts.prepare_deploy`. Administrators can create accounts through `POST /api/v1/users`, sending JSON with `email`, `password` and a `role` of `reviewer` or `admin`. Passwords are hashed with scrypt. Sessions use signed, HTTP-only, SameSite cookies that expire after 12 hours. Reviewers can inspect and export reports. Administrators can also import batches and create accounts.
 
 Sign in as an existing administrator and create a reviewer with these example requests. Substitute unique passwords and delete the cookie file after testing.
 
@@ -144,7 +168,7 @@ The old /api paths remain for pre-existing operations. All writes on both prefix
 
 Stop older writers and take an independent backup, especially for PostgreSQL. FastAPI runs Alembic at startup. To migrate separately, use `python -m alembic upgrade head` with the same environment as the server. The first upgrade from a file-based, unversioned Phase 1 SQLite ledger also creates a checked pre-phase2-*.sqlite3 snapshot beside the database. Keep backups private. To roll back, stop the server and restore the pre-upgrade backup with the old release. Never remove the preview volume during an upgrade.
 
-The Windows launcher reuses the Phase 1 preview volume. Sign in again after restarting. This release remains single-organization. The React dashboard loads all invoice pages for its charts and derived vendor risk scores. Notifications are in-app. Production deployment remains pending.
+The Windows launcher reuses the Phase 1 preview volume. Sign in again after restarting. This release remains single-organization. The React dashboard loads all invoice pages for its charts and derived vendor risk scores. Notifications are in-app.
 
 ## Verify
 
