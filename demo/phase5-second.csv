@@ -1,0 +1,2 @@
+invoice,vendor,po,sku,ordered,received,billed,po_price,billed_price
+INV-LAP-SPLIT-B,Meridian Devices,PO-LAP-SPLIT,Laptop,100,90,45,50000,50000
