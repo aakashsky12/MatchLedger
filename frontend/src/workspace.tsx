@@ -18,6 +18,8 @@ import {
   cache,
   date,
   decide,
+  explain,
+  progress,
   metrics,
   money,
   refresh,
@@ -45,7 +47,7 @@ export function Badge({ label }: { label: string }) {
           ? "good"
           : label === "Rejected"
             ? "bad"
-            : label === "Pending"
+            : label === "Pending" || label.startsWith("Awaiting ")
               ? "neutral"
               : "warn")
       }
@@ -104,7 +106,7 @@ export function Table({
                 )}
               </td>
               <td>
-                <Badge label={r.status} />
+                <Badge label={progress(r)} />
               </td>
               <td className="num">{money(r.total)}</td>
               <td className="num">{money(r.excess)}</td>
@@ -385,6 +387,14 @@ export function Detail({ rows, user }: { rows: Invoice[]; user: User }) {
           <p>
             Expected {money(l.expected)} · Variance {money(l.variance)}
           </p>
+          {(l.issues.length > 0 || !!l.tolerance_notes?.length) && (
+            <details className="mt-4 rounded-xl bg-[var(--soft)] p-4">
+              <summary className="link font-medium">
+                Explain this discrepancy
+              </summary>
+              <p className="mt-2">{explain(l)}</p>
+            </details>
+          )}
           {l.tolerance_notes?.map((n) => (
             <p key={n}>{n}</p>
           ))}
@@ -425,11 +435,13 @@ function Review({ r, user }: { r: Invoice; user: User }) {
               {r.completed_steps} of {r.chain.length} steps approved
             </p>
             <strong>
-              {!r.next_user
-                ? "Approval complete"
-                : locked
-                  ? "Waiting for assigned reviewer #" + r.next_user
-                  : "Your turn to review"}
+              {r.status === "Rejected"
+                ? "Review closed"
+                : !r.next_user
+                  ? "Approval complete"
+                  : locked
+                    ? "Waiting for assigned reviewer #" + r.next_user
+                    : "Your turn to review"}
             </strong>
             {r.status === "Rejected" && (
               <p>Approval starts a new round from step one.</p>

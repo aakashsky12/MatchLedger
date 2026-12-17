@@ -1,5 +1,14 @@
 import { expect, it } from "vitest";
-import { combine, metrics, money, csv, vendors, type Line } from "./ledger";
+import {
+  explain,
+  progress,
+  combine,
+  metrics,
+  money,
+  csv,
+  vendors,
+  type Line,
+} from "./ledger";
 const line: Line = {
   invoice: "P1",
   vendor: "North",
@@ -62,3 +71,28 @@ it("protects formula cells and quotes", () =>
   expect(csv([["=A1", 'a"b', -1]])).toBe('"\'=A1","a""b","-1"'));
 it("shows no rate on an empty workspace", () =>
   expect(metrics([]).percent).toBe("—"));
+
+it("shows approval progress without modifying the decision", () => {
+  expect(
+    progress({ chain: [1, 3], completed_steps: 1, status: "Pending" }),
+  ).toBe("Awaiting second approval (1/2)");
+  expect(
+    progress({ chain: [1, 3], completed_steps: 0, status: "Rejected" }),
+  ).toBe("Rejected");
+  expect(
+    progress({ chain: [1, 3, 4], completed_steps: 2, status: "Pending" }),
+  ).toBe("Awaiting step 3 (2/3)");
+  expect(progress({ status: "Approved" })).toBe("Approved");
+});
+it("uses saved variance once even if both quantities are exceeded", () => {
+  const description = explain({ ...line, ordered: 4 });
+  expect(description).toContain("receipt records 4");
+  expect(description).toContain("order of 4");
+  expect(description).toContain("₹10 above");
+});
+it("distinguishes discounts from overbilling", () => {
+  expect(
+    explain({ ...line, rate: 800, received: 5, variance: -1000 }),
+  ).toContain("₹2 below");
+  expect(explain({ ...line, received: 5, variance: 0 })).toBe("");
+});

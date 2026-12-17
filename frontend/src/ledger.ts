@@ -245,3 +245,45 @@ export function vendors(rows: Invoice[]) {
     }))
     .sort((a, b) => b.spend - a.spend);
 }
+
+export function progress(
+  r: Pick<Invoice, "chain" | "completed_steps" | "status">,
+) {
+  const n = r.chain?.length ?? 0,
+    done = r.completed_steps ?? 0;
+  if (r.status !== "Pending" || n < 2) return r.status;
+  return (
+    (done === 1 && n === 2
+      ? "Awaiting second approval"
+      : "Awaiting step " + (done + 1)) +
+    " (" +
+    done +
+    "/" +
+    n +
+    ")"
+  );
+}
+
+export function explain(line: Line) {
+  const reasons: string[] = [];
+  if (line.billed > line.received)
+    reasons.push(
+      `The supplier billed for ${line.billed} units, but the receipt records ${line.received}. Verify delivery of the remaining ${line.billed - line.received}.`,
+    );
+  if (line.billed > line.ordered)
+    reasons.push(
+      `The invoice exceeds the order of ${line.ordered} by ${line.billed - line.ordered} units. Check for a revised purchase order.`,
+    );
+  if (line.rate !== line.price)
+    reasons.push(
+      `The billed unit price of ${money(line.rate)} is ${money(Math.abs(line.rate - line.price))} ${line.rate > line.price ? "above" : "below"} the agreed ${money(line.price)}. Check the agreed rate and any discounts.`,
+    );
+  if (reasons.length)
+    reasons.push(
+      `The expected amount is ${money(line.expected)}. ` +
+        (line.variance === 0
+          ? "Differences offset each other."
+          : `The invoice is ${money(Math.abs(line.variance))} ${line.variance > 0 ? "above" : "below"} that amount.`),
+    );
+  return reasons.join(" ");
+}

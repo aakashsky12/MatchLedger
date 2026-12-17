@@ -887,3 +887,33 @@ article h3 {
     font-size: 11px;
   }
 }
+.draft-line {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  display: grid;
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.draft-line button {
+  justify-self: end;
+}
+@media (min-width: 1180px) {
+  .draft-line {
+    grid-template-columns: 1.4fr 1fr 1fr 1fr auto;
+  }
+  .draft-line button {
+    margin-top: 25px;
+  }
+}
+@media (max-width: 540px) {
+  .draft-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  textarea.source {
+    min-height: 180px;
+  }
+}

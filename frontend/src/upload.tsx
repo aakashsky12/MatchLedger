@@ -3,7 +3,8 @@ import { useDropzone } from "react-dropzone";
 import { useNavigate } from "react-router-dom";
 import { UploadCloud, FileCheck2 } from "lucide-react";
 import { toast } from "sonner";
-import { download, csv, expire, refresh, type User } from "./ledger";
+import { Preview } from "./intelligence";
+import { expire, refresh, type User } from "./ledger";
 import { Button } from "./components/ui/button";
 function Drop({
   title,
@@ -77,56 +78,6 @@ function upload(
       );
     xhr.send(body);
   });
-}
-function Preview({ text }: { text: string }) {
-  const values = {
-    Vendor: /^\s*(?:vendor|supplier)\s*[:=-]\s*(.+)$/im,
-    "Invoice number": /invoice\s*(?:number|no\.?|#)\s*[:=-]?\s*([\w/-]+)/i,
-    Date: /date\s*:?\s*([\d./-]+)/i,
-    Tax: /(?:tax|gst)\s*:?\s*(?:₹|INR)?\s*([\d,.]+)/i,
-    Total: /^\s*(?:grand )?total\s*:?\s*(?:₹|INR)?\s*([\d,.]+)/im,
-  };
-  return (
-    <form
-      className="panel stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        download(
-          "reviewed-fields",
-          csv([
-            Object.keys(values),
-            Object.keys(values).map((k) => String(data.get(k))),
-          ]),
-        );
-      }}
-    >
-      <h2>Review extracted text</h2>
-      <p>
-        Check these label-based suggestions against the PDF. Edits stay here
-        until you export. This draft does not create an invoice.
-      </p>
-      <div className="grid gap-5 md:grid-cols-2">
-        <label>
-          Source text
-          <textarea className="source" readOnly value={text} />
-        </label>
-        <div className="stack">
-          {Object.entries(values).map(([key, re]) => (
-            <label key={key}>
-              {key}
-              <input
-                name={key}
-                defaultValue={text.match(re)?.[1] || ""}
-                placeholder="Enter manually"
-              />
-            </label>
-          ))}
-        </div>
-      </div>
-      <Button>Download reviewed fields</Button>
-    </form>
-  );
 }
 const titles: Record<string, string> = {
   orders: "Purchase orders",
