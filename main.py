@@ -26,7 +26,8 @@ from sqlalchemy import URL, create_engine, text
 
 import schemas as schema
 import intelligence
-from operations import audit, notify, index_batch, invoice_queue as project_queue
+from operations import audit, notify, index_batch, live_lines, invoice_queue as project_queue
+from resolution import corrected_lines, effective_receipt, line_key, lock_ledger
 from matching import documents, reconcile
 
 app = FastAPI(title='MatchLedger',version='1.0')
@@ -138,11 +139,14 @@ def require_admin(request: Request):
     return user
 
 
+def matching_settings(db):
+    return dict(db.execute(text('''SELECT price_tolerance_bps,quantity_tolerance_bps
+        FROM matching_settings WHERE id=1''')).mappings().one())
+
+
 def get_matching_settings_bps():
     with connection() as db:
-        row = db.execute(text('''SELECT price_tolerance_bps,quantity_tolerance_bps
-            FROM matching_settings WHERE id=1''')).mappings().one()
-    return dict(row)
+        return matching_settings(db)
 
 
 def public_matching_settings(settings):
@@ -301,15 +305,23 @@ def history(request: Request):
 def analytics(request: Request):
     current_user(request)
     with connection() as db:
-        batches = db.execute(text('SELECT id,created,data FROM batches ORDER BY id DESC')).mappings().all()
-    lines = [line for item in batches for line in json.loads(item['data'])]
+        snapshots = db.execute(text('SELECT id,created,data FROM batches ORDER BY id DESC')).mappings().all()
+        batches = []
+        for snapshot in snapshots:
+            rows = json.loads(snapshot['data'])
+            queue = project_queue(db, snapshot['id'], rows)
+            current = live_lines(db, snapshot['id'], rows, queue)
+            active = [current[i] for item in queue.values() if item['status'] != 'Superseded'
+                      for i in item['lines']]
+            if active:
+                batches.append((snapshot['created'], active))
+    lines = [line for _, data in batches for line in data]
     flagged = [line for line in lines if line['issues']]
     totals = {}
-    for item in batches:
-        month = str(item['created'])[:7]
+    for created, data in batches:
+        month = str(created)[:7]
         group = totals.setdefault(month, {'month': month, 'batches': 0, 'lines': 0, 'exceptions': 0, 'variance': 0})
         group['batches'] += 1
-        data = json.loads(item['data'])
         group['lines'] += len(data)
         group['exceptions'] += sum(bool(line['issues']) for line in data)
         group['variance'] += sum(max(0, line['variance']) for line in data)
@@ -428,18 +440,27 @@ async def upload(request: Request):
     except (ValueError, csv.Error, RecursionError) as error:
         raise HTTPException(422, str(error)) from error
     with connection() as db:
-        result = db.execute(text('INSERT INTO batches(created_by,data) VALUES(:user,:data) RETURNING id'),
-                            {'user': user['id'], 'data': json.dumps(rows)})
-        number = result.scalar_one()
-        index_batch(db,number,rows,user["id"])
+        lock_ledger(db)
+        number = save_batch(db, rows, user['id'])
     return {'id': number}
 
 
-def invoice_queue(db, number):
+def save_batch(db, rows, actor):
+    number = db.execute(text('INSERT INTO batches(created_by,data) VALUES(:user,:data) RETURNING id'),
+                        {'user': actor, 'data': json.dumps(rows)}).scalar_one()
+    index_batch(db, number, rows, actor)
+    return number
+
+
+def load_batch(db, number):
     source = db.execute(text('SELECT data FROM batches WHERE id=:id'), {'id': number}).scalar()
     if source is None:
         raise HTTPException(404, 'Select a saved batch')
-    return project_queue(db,number,json.loads(source))
+    return json.loads(source)
+
+
+def invoice_queue(db, number):
+    return project_queue(db, number, load_batch(db, number))
 
 
 @api.get('/batches/{number}/reviews', response_model=list[schema.Review])
@@ -463,13 +484,18 @@ def decide(number: int, line: int, request: Request, decision: dict):
         raise HTTPException(422, 'Enter a reason for rejection')
     try:
         with connection() as db:
-            if db.dialect.name=='postgresql':
-                db.execute(text('SELECT status FROM invoice_index WHERE batch_id=:b AND first_line=:l FOR UPDATE'),dict(b=number,l=line))
-            else:
-                db.exec_driver_sql('BEGIN IMMEDIATE')
-            item = invoice_queue(db, number).get(line)
+            lock_ledger(db)
+            lines = load_batch(db, number)
+            queue = project_queue(db, number, lines)
+            item = queue.get(line)
             if item is None:
                 raise HTTPException(404, 'Unknown invoice')
+            if item['status'] == 'Superseded':
+                raise HTTPException(409, 'This bill has been replaced. Review the corrected bill.')
+            if status == 'Approved':
+                current = live_lines(db, number, lines, queue)
+                if any('Combined billing exceeds supply' in current[i]['issues'] for i in item['lines']):
+                    raise HTTPException(409, 'The bills together exceed ordered or received quantity. Record a delivery, correct a bill, or reject the conflicting bill before approval.')
             if status == 'Approved' and item['duplicates'] and not note.strip():
                 raise HTTPException(422, 'Possible duplicate. Explain why approval is appropriate.')
             if version != len(item['history']) or status == item['status']:
@@ -493,6 +519,84 @@ def decide(number: int, line: int, request: Request, decision: dict):
     except IntegrityError as error:
         raise HTTPException(409, 'Another reviewer saved first. Reload the batch.') from error
     return {'status': outcome, 'revision': version+1}
+
+
+@app.post('/api/v1/invoices/{number}/{line}/correction', status_code=201)
+def correct_invoice(number: int, line: int, request: Request, data: schema.Correction):
+    actor = require_admin(request)['id']
+    if not data.invoice.isprintable() or '\x00' in data.reason:
+        raise HTTPException(422, 'Use a valid invoice number and correction note.')
+    with connection() as db:
+        lock_ledger(db)
+        lines = load_batch(db, number)
+        queue = project_queue(db, number, lines)
+        item = queue.get(line)
+        if item is None:
+            raise HTTPException(404, 'Unknown invoice')
+        if item['status'] not in ('Pending', 'Rejected'):
+            raise HTTPException(409, 'Only pending or rejected bills can be corrected.')
+        if data.revision != len(item['history']):
+            raise HTTPException(409, 'The review changed. Reload the bill before replacing it.')
+        if len(data.lines) != len(item['lines']):
+            raise HTTPException(422, 'Supply one quantity and price for each original line.')
+        if db.execute(text('''
+            SELECT 1 FROM invoice_index i JOIN vendors v ON i.vendor_id=v.id
+            WHERE v.normalized=:name AND i.invoice_key=:invoice
+            AND NOT (i.batch_id=:batch AND i.first_line=:line)
+            AND NOT EXISTS (SELECT 1 FROM invoice_corrections c
+                WHERE c.original_batch=i.batch_id AND c.original_line=i.first_line)
+            '''), dict(name=item['vendor'].casefold(), invoice=data.invoice.casefold(),
+                       batch=number, line=line)).first():
+            raise HTTPException(409, 'That supplier invoice number is already in use.')
+        current = live_lines(db, number, lines, queue)
+        try:
+            replacement = corrected_lines([current[i] for i in item['lines']], data.invoice,
+                                          data.lines, matching_settings(db))
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        batch = save_batch(db, replacement, actor)
+        db.execute(text('''INSERT INTO invoice_corrections
+            (original_batch,original_line,new_batch,new_line,reason)
+            VALUES(:original,:first,:new,0,:reason)'''),
+            dict(original=number,first=line,new=batch,reason=data.reason))
+        audit(db, actor, 'invoice.corrected', f'{number}-{line}',
+              replacement=f'{batch}-0', reason=data.reason)
+    return {'batch': batch, 'id': 0}
+
+
+@app.post('/api/v1/invoices/{number}/{line}/receipt', status_code=201)
+def record_receipt(number: int, line: int, request: Request, data: schema.ReceiptUpdate):
+    actor = require_admin(request)['id']
+    if not data.reference.isprintable():
+        raise HTTPException(422, 'Use a valid receipt reference.')
+    with connection() as db:
+        lock_ledger(db)
+        lines = load_batch(db, number)
+        item = project_queue(db, number, lines).get(line)
+        if item is None:
+            raise HTTPException(404, 'Unknown invoice')
+        if item['status'] == 'Superseded':
+            raise HTTPException(409, 'Record your receipt on the current bill.')
+        if data.line >= len(item['lines']):
+            raise HTTPException(422, 'Select an item from this bill.')
+        key = line_key(lines[item['lines'][data.line]])
+        args = dict(zip(('supplier', 'po', 'sku'), key))
+        args.update(reference=data.reference.casefold(), received=data.received)
+        old = db.execute(text('''SELECT received FROM receipt_updates WHERE supplier=:supplier
+            AND po=:po AND sku=:sku AND reference=:reference'''), args).scalar()
+        if old is not None:
+            if old == data.received:
+                return {'received': effective_receipt(db, key)}
+            raise HTTPException(409, 'This receipt reference was already recorded with a different quantity.')
+        previous = effective_receipt(db, key)
+        if data.received <= previous:
+            raise HTTPException(409, f'Enter a total above the {previous} units already recorded.')
+        db.execute(text('''INSERT INTO receipt_updates(supplier,po,sku,reference,received)
+            VALUES(:supplier,:po,:sku,:reference,:received)'''), args)
+        audit(db, actor, 'receipt.recorded', f'{number}-{line}',
+              po=key[1], sku=key[2], reference=data.reference,
+              previous=previous, received=data.received)
+    return {'received': data.received}
 
 
 @app.post('/api/v1/documents/analyze', response_model=intelligence.Draft)

@@ -12,12 +12,23 @@ MatchLedger checks supplier bills before a company pays them. It compares **what
 | **2 · Review and approval** | Added approval steps, reminders, and a record of who changed what. |
 | **3 · PDF invoice reading** | Added optional local AI to help read invoice PDFs, highlight uncertain values, and explain mismatches. |
 | **4 · Testing and demo data** | Added automatic tests on GitHub and sample invoices for a local demo. |
+| **5 · Fix invoice mistakes** | Keep the original bill, check a corrected bill, record later deliveries, and flag billing across multiple invoices. |
 
 ## Try it on Windows
 
 1. Open Docker Desktop and double-click [Start-MatchLedger.cmd](Start-MatchLedger.cmd).
 2. Open [MatchLedger on your PC](http://127.0.0.1:8010) and create an account on the first launch.
 3. Choose **Upload → Match three files** and select [orders.csv](orders.csv), [receipts.csv](receipts.csv), and [invoices.csv](invoices.csv).
+
+## Try the Phase 5 laptop scenarios
+
+Sign in as an administrator. In **Upload → Combined CSV**, import [phase5-first.csv](demo/phase5-first.csv) and then [phase5-second.csv](demo/phase5-second.csv) in two batches. In **Invoices**, set the batch filter to **All batches**.
+
+| Open this invoice | Try this |
+| --- | --- |
+| `INV-LAP-CORRECT` | Choose **Replace with a corrected bill**, change the quantity from 100 to 90 and save with a reason. Open the original from the corrected bill to see that it can no longer be approved. |
+| `INV-LAP-DELIVERY` | Choose **Record a later delivery**. Enter a receipt reference and **95** as the total received. Five units are still missing. Record a second receipt with the new total of **100** to clear the shortage. |
+| `INV-LAP-SPLIT-B` | Together bills A and B claim **100** units, but only **90** arrived. Approval is blocked on both bills. Record a new receipt bringing the total to **100**, or resolve the conflicting bill. |
 
 ## Technical details
 
@@ -185,6 +196,13 @@ In Settings, create a second reviewer. Under **Approval chains**, enter a thresh
 The four collection endpoints above accept limit (1–100) and offset and return items and total. For example, `{"rules":[{"threshold_paise":1600000,"approvers":[1,2]}]}` starts two-person review at ₹16,000. Use real account IDs. Use an empty rules array to stop assigning chains on future imports.
 
 The old /api paths remain for pre-existing operations. All writes on both prefixes now require `X-MatchLedger: 1`. Keep the frontend and backend on the same origin. New passwords require 12–256 characters with at least five distinct characters and must exclude the account email. Rate limits are per client IP and process. Configure trusted proxy handling and shared throttling before scaling. JSON request logs include route, duration, status and request ID. The administrator audit history is stored in the same database and can be changed by a database administrator.
+
+### Invoice resolution rules
+
+- An administrator can enter a correction for a pending or rejected bill. The app stores it as a separate bill with a fresh review. The original, its decision history and the correction reason remain visible. An already approved bill stays locked against replacement in this flow.
+- Record the **cumulative** units received for the same supplier, purchase order and SKU. For example, after a delivery of 10 more units on top of 90, enter **100**. The current match uses the highest recorded total while the original import stays intact. Repeating the same receipt reference and total is safe.
+- Combined billing compares distinct active invoice numbers for the same supplier, order and SKU. Rejected and replaced bills are excluded from active claims. Exact duplicate invoice numbers keep their separate warning. The combined quantity must fit both the order and receipt before approval.
+- Start with a fresh demo workspace when replaying the examples. Reimporting the same fixtures into an existing workspace creates additional import records.
 
 ### Upgrading
 

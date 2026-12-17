@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 import schemas as s
-from operations import audit, invoice_queue
+from operations import audit, invoice_queue, live_lines
 
 
 def page_params(
@@ -134,7 +134,8 @@ def routes(connection, admin, user):
                 sum(CASE WHEN i.flagged=1 OR EXISTS(SELECT 1 FROM invoice_index d
                     WHERE d.vendor_id=i.vendor_id AND d.invoice_key=i.invoice_key AND d.batch_id<>i.batch_id)
                 THEN 1 ELSE 0 END) AS flagged FROM vendors v JOIN invoice_index i ON i.vendor_id=v.id
-                WHERE v.normalized LIKE :q ESCAPE '!' GROUP BY v.id,v.name""",
+                WHERE v.normalized LIKE :q ESCAPE '!' AND NOT EXISTS (SELECT 1 FROM invoice_corrections c
+                    WHERE c.original_batch=i.batch_id AND c.original_line=i.first_line) GROUP BY v.id,v.name""",
                 "billed_paise DESC,v.id",
                 dict(q=search(q)),
                 window,
@@ -146,21 +147,26 @@ def routes(connection, admin, user):
         q: str = Query("", max_length=128),
         batch: int | None = None,
         vendor_id: int | None = None,
-        status: Literal["Approved", "Rejected", "Pending"] | None = None,
+        status: Literal["Approved", "Rejected", "Pending", "Superseded"] | None = None,
         window: dict = Depends(page_params),
     ):
         user(request)
         sql = """SELECT i.batch_id,i.first_line FROM invoice_index i JOIN vendors v ON v.id=i.vendor_id
+               LEFT JOIN invoice_corrections c ON c.original_batch=i.batch_id AND c.original_line=i.first_line
                WHERE (v.normalized LIKE :q ESCAPE '!' OR i.invoice_key LIKE :q ESCAPE '!')"""
         args = {"q": search(q)}
         for key, value in [
-            ("status", status),
             ("vendor_id", vendor_id),
             ("batch_id", batch),
         ]:
             if value is not None:
                 sql += f" AND i.{key}=:{key}"
                 args[key] = value
+        if status == "Superseded":
+            sql += " AND c.new_batch IS NOT NULL"
+        elif status:
+            sql += " AND c.new_batch IS NULL AND i.status=:status"
+            args["status"] = status
         with connection() as db:
             result = page(db, sql, "i.batch_id DESC,i.first_line", args, window)
             current = None
@@ -174,6 +180,7 @@ def routes(connection, admin, user):
                     ).one()
                     rows = json.loads(data)
                     queue = invoice_queue(db, number, rows)
+                    rows = live_lines(db, number, rows, queue)
                 group = queue[item.pop("first_line")]
                 item.update(
                     group,

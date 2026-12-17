@@ -2,6 +2,7 @@
 
 import json
 from sqlalchemy import text
+from resolution import links, project_lines, record_lines
 
 
 def audit(db, actor, action, target, **details):
@@ -92,6 +93,7 @@ def index_batch(db, number, rows, actor):
                 item["id"],
                 f"Review requested · {item['invoice']}",
             )
+    record_lines(db, number, rows)
     notify(
         db, actor, number, None, f"Batch {number} imported · {len(invoices)} invoices"
     )
@@ -112,6 +114,8 @@ def invoice_queue(db, number, lines):
         text("""SELECT i.first_line,i.chain,i.status,other.batch_id AS duplicate
         FROM invoice_index i LEFT JOIN invoice_index other
         ON i.vendor_id=other.vendor_id AND i.invoice_key=other.invoice_key AND i.batch_id<>other.batch_id
+        AND NOT EXISTS (SELECT 1 FROM invoice_corrections c
+            WHERE c.original_batch=other.batch_id AND c.original_line=other.first_line)
         WHERE i.batch_id=:id ORDER BY other.batch_id DESC"""),
         {"id": number},
     ).mappings():
@@ -134,4 +138,19 @@ def invoice_queue(db, number, lines):
         chain = item["chain"]
         item["completed_steps"] = step if chain else 0
         item["next_user"] = chain[step] if step < len(chain) else None
+    for edge in links(db, number):
+        if edge["original_batch"] == number:
+            item = items[edge["original_line"]]
+            item.update(status="Superseded", next_user=None, duplicates=[],
+                        replaced_by=f"{edge['new_batch']}-{edge['new_line']}")
+        if edge["new_batch"] == number:
+            item = items[edge["new_line"]]
+            item.update(replaces=f"{edge['original_batch']}-{edge['original_line']}",
+                        correction_reason=edge["reason"])
     return items
+
+
+def live_lines(db, batch, lines, queue):
+    archived = {i for item in queue.values() if item["status"] == "Superseded"
+                for i in item["lines"]}
+    return project_lines(db, batch, lines, archived)
