@@ -1,6 +1,10 @@
 # MatchLedger
 
-MatchLedger reconciles purchase orders, goods receipts and supplier invoices, then gives accounts payable a review queue for quantity and price exceptions. The app is built with FastAPI, SQLAlchemy, PostgreSQL or SQLite, and a React and TypeScript workspace.
+MatchLedger helps companies check supplier bills before paying them. It compares **what was ordered, what arrived, and what the supplier billed for**.
+
+**Example:** You order 100 laptops and receive 90, but the supplier bills you for all 100. MatchLedger flags the 10 laptops you haven't received so you can check with the supplier before paying.
+
+The app uses React and TypeScript for the interface, FastAPI and SQLAlchemy for the backend, and PostgreSQL or SQLite for storage.
 
 ## Phase 4 | Build, test and deploy
 
