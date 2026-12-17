@@ -1,12 +1,30 @@
 # MatchLedger
 
-MatchLedger helps companies check supplier bills before paying them. It compares **what was ordered, what arrived, and what the supplier billed for**.
+MatchLedger checks supplier bills before a company pays them. It compares **what you ordered**, **what you received**, and **what the bill says**.
 
-**Example:** You order 100 laptops and receive 90, but the supplier bills you for all 100. MatchLedger flags the 10 laptops you haven't received so you can check with the supplier before paying.
+**Example:** You order 100 laptops and receive 90. The bill lists all 100. MatchLedger flags the 10 that haven't arrived.
 
-The app uses React and TypeScript for the interface, FastAPI and SQLAlchemy for the backend, and PostgreSQL or SQLite for storage.
+## What each phase added
 
-## Phase 4 | Build, test and deploy
+| Phase | What changed |
+| --- | --- |
+| **1 · The first working app** | Built the React dashboard and added a Windows preview. Users could upload order, receipt, and invoice files, see differences, and review invoices. |
+| **2 · Review and approval** | Added approval steps, reminders, and a record of who changed what. |
+| **3 · PDF invoice reading** | Added optional local AI to help read invoice PDFs, highlight uncertain values, and explain mismatches. |
+| **4 · Testing and demo data** | Added automatic tests on GitHub and sample invoices for a local demo. |
+
+## Try it on Windows
+
+1. Open Docker Desktop and double-click [Start-MatchLedger.cmd](Start-MatchLedger.cmd).
+2. Open [MatchLedger on your PC](http://127.0.0.1:8010) and create an account on the first launch.
+3. Choose **Upload → Match three files** and select [orders.csv](orders.csv), [receipts.csv](receipts.csv), and [invoices.csv](invoices.csv).
+
+## Technical details
+
+<details>
+<summary>Setup commands, architecture, API and tests</summary>
+
+### Build, test and deployment setup
 
 - [Deployment and demo setup](docs/deployment.md) covers Render, local SQLite seeding and release verification.
 - [CI workflow](.github/workflows/ci.yml) checks SQLite and PostgreSQL 17, React unit tests, the TypeScript build, Chromium workflows, accessibility and the Docker Compose startup.
@@ -30,7 +48,7 @@ flowchart LR
 
 I built MatchLedger to help accounts payable teams identify overbilling before payment. It joins purchase orders and receipts with invoices, calculates variances in integer paise and routes exceptions to the right reviewers. PDF extraction uses source checks so that a model disagreement becomes a review task. I tested migration, approvals and session permissions on SQLite and PostgreSQL, and used Chromium to test the end-to-end workflow.
 
-## Phase 3 | Invoice review
+### Optional AI invoice review
 
 Open Docker Desktop and launch `Start-MatchLedger-AI.cmd` on Windows. The first run downloads the Qwen2.5 0.5B Instruct Q4_K_M model (491 MB) and checks its SHA-256. The preview uses the existing matchledger-preview volume and opens http://127.0.0.1:8010. Use `Start-MatchLedger.cmd` for OCR and label extraction without AI.
 
@@ -41,7 +59,7 @@ Open Docker Desktop and launch `Start-MatchLedger-AI.cmd` on Windows. The first 
 
 The authenticated POST /api/v1/documents/analyze endpoint accepts OCR text. ML_LOCAL_AI=local uses llama.cpp on 127.0.0.1:8081 and ML_LOCAL_AI=compose uses the internal model service in ai.yaml. The default is rules only. The model sees up to 12,000 characters. Check long documents, split taxes and complex tables manually. Confidence reflects evidence and agreement, not a measured probability. Timeouts and malformed responses fall back to source parsing. No external inference API key is needed.
 
-## React workspace
+### React workspace
 
 Windows preview with Docker Desktop — double-click Start-MatchLedger.cmd. It starts a separate SQLite project on http://127.0.0.1:8010 with a fresh session secret on each launch. Stop matchledger-preview from Docker Desktop. Your main database and port 8000 are separate.
 
@@ -56,7 +74,7 @@ cd ..
 
 For live edits, run `npm run dev` in frontend while FastAPI runs on port 8000. Vite proxies API and sample downloads. Hash routes keep deep links working without a server rewrite. Without a build, FastAPI falls back to the previous HTML. Rebuild and restart FastAPI after changing the production assets.
 
-## Start locally
+### Start locally
 
 Python 3.11 or newer is recommended. In PowerShell:
 
@@ -70,7 +88,7 @@ On Linux or macOS, use `python3 -m venv .venv`, then `.venv/bin/pip install -r r
 
 Open http://127.0.0.1:8000. On first launch, create the administrator account. SQLite stores local data in `ledger.sqlite3`. API documentation is at `/docs` and health status is at `/health`.
 
-## PostgreSQL with Docker
+### PostgreSQL with Docker
 
 Install Docker Desktop, copy `.env.example` to `.env`, and replace both example secrets with long random values. Then run:
 
@@ -80,7 +98,7 @@ docker compose up --build -d
 
 Open http://localhost:8000 and create the first administrator. PostgreSQL data persists in the `matchledger-data` volume. The app builds its connection URL from separate settings, so generated passwords can include punctuation. For an HTTPS deployment, follow the [deployment guide](docs/deployment.md) to provision the initial administrator. Keep `.env` private and back up the database volume.
 
-## Accounts and access
+### Accounts and access
 
 In development, the first account registered becomes the administrator. Open registration then closes. Production provisions the initial administrator through `python -m scripts.prepare_deploy`. Administrators can create accounts through `POST /api/v1/users`, sending JSON with `email`, `password` and a `role` of `reviewer` or `admin`. Passwords are hashed with scrypt. Sessions use signed, HTTP-only, SameSite cookies that expire after 12 hours. Reviewers can inspect and export reports. Administrators can also import batches and create accounts.
 
@@ -95,7 +113,7 @@ curl -b cookies.txt -X POST http://localhost:8000/api/v1/users \
   -d '{"email":"reviewer@example.com","password":"use-a-unique-long-password","role":"reviewer"}'
 ```
 
-## Reconcile files
+### Reconcile files
 
 Choose **Upload → Match three files** and select `orders.csv`, `receipts.csv` and `invoices.csv` from this repository. Expected headers are:
 
@@ -109,15 +127,15 @@ The app flags billed quantities above the order, billed quantities above receive
 
 Import a pre-joined file instead with the columns shown in `sample.csv`. Download the sample under **Upload → Combined CSV**. Importing creates a saved batch.
 
-## PDF text extraction
+### PDF text extraction
 
 Sign in, choose **Upload → Invoice PDF**, and select an invoice. Searchable PDFs use their embedded text. Scanned PDFs use Tesseract and Poppler when installed. The Docker image includes both. Files must be PDFs under 8 MiB with five pages or fewer. Extracted text is shown for manual review and is not automatically converted into a batch. Check values against the original invoice before relying on OCR output.
 
-## Analytics
+### Analytics
 
 Overview groups invoice lines by vendor and invoice number within each batch. A possible duplicate counts as a flag even when prices and quantities agree. Flagged amount includes full billed totals. Potential savings sums positive line variances on flagged invoices. Repeat imports can inflate both metrics. Review a single batch or all imports. Export selected or filtered invoices from Invoices.
 
-## API summary
+### API summary
 
 | Route | Purpose |
 | --- | --- |
@@ -136,22 +154,22 @@ Overview groups invoice lines by vendor and invoice number within each batch. A 
 | `PUT /api/v1/settings/matching` | Save price and quantity tolerance percentages |
 | `POST /api/v1/documents/extract` | Extract searchable or OCR text from a PDF |
 
-## Scope and deployment notes
+### Scope and deployment notes
 
 This is a portfolio prototype for a single organization. It has account roles, PostgreSQL support and local document extraction. It does not connect to SAP, send invoices to an external OCR service, or approve payments. Review OCR output and reconciliation exceptions manually. For internet deployment, serve behind HTTPS, set `COOKIE_SECURE=true`, use a strong `SESSION_SECRET`, restrict administrator account creation, and configure database backups and request rate limits at the hosting layer.
 
-## Invoice approvals
+### Invoice approvals
 
 Open an invoice in Invoices. Admins and reviewers can approve or reject a whole invoice. Rejection requires a comment. Each decision records the reviewer, time in UTC and comment. Single-reviewer reversals preserve history. A completed multi-level approval is final. A stale decision returns HTTP 409. Reload to review the latest changes.
 
 Lines with the same vendor and invoice number are grouped ignoring case. Repeat imports have separate decisions. Decisions do not release payments or change match results.
 
-## Duplicate review and dashboard
+### Duplicate review and dashboard
 
 The review screen flags the same vendor and invoice number in other batches ignoring case. Approving a possible duplicate requires a comment. This is a warning with a recorded override, not a payment block. Existing decisions remain in history. A normalized vendor and invoice index supports cross-batch lookup.
 
 
-## Phase 2 operations
+### Approval and audit details
 
 In Settings, create a second reviewer. Under **Approval chains**, enter a threshold in rupees, choose two different accounts in order and save. Import a new batch. The highest threshold at or below the grouped invoice amount determines its chain. Each step has one assigned reviewer. Intermediate approvals leave the invoice pending and notify the next person. Rejections require a reason and reset the sequence for reconsideration. Rules apply only to future imports. Old invoices and amounts below the lowest threshold keep single-person review.
 
@@ -168,13 +186,13 @@ The four collection endpoints above accept limit (1–100) and offset and return
 
 The old /api paths remain for pre-existing operations. All writes on both prefixes now require `X-MatchLedger: 1`. Keep the frontend and backend on the same origin. New passwords require 12–256 characters with at least five distinct characters and must exclude the account email. Rate limits are per client IP and process. Configure trusted proxy handling and shared throttling before scaling. JSON request logs include route, duration, status and request ID. The administrator audit history is stored in the same database and can be changed by a database administrator.
 
-## Upgrading
+### Upgrading
 
 Stop older writers and take an independent backup, especially for PostgreSQL. FastAPI runs Alembic at startup. To migrate separately, use `python -m alembic upgrade head` with the same environment as the server. The first upgrade from a file-based, unversioned Phase 1 SQLite ledger also creates a checked pre-phase2-*.sqlite3 snapshot beside the database. Keep backups private. To roll back, stop the server and restore the pre-upgrade backup with the old release. Never remove the preview volume during an upgrade.
 
 The Windows launcher reuses the Phase 1 preview volume. Sign in again after restarting. This release remains single-organization. The React dashboard loads all invoice pages for its charts and derived vendor risk scores. Notifications are in-app.
 
-## Verify
+### Verify
 
 For PostgreSQL tests set ML_TEST_POSTGRES to a disposable postgresql+psycopg:// connection with schema creation rights. Leave it unset for SQLite. Run `python -m unittest -q` from the repository root and `npm test` in frontend. For the browser smoke test install Playwright, Pillow, reportlab, Chromium, Poppler and Tesseract with English data. Build the client, then run the following from the root with port 8318 free. The script starts its own temporary SQLite server. Set CHROMIUM to an alternate Chromium executable if needed. Set AXE to the path of axe.min.js for accessibility diagnostics.
 
@@ -183,3 +201,5 @@ python -m pip install playwright pillow reportlab
 python -m playwright install chromium
 python -m tests.browser_smoke
 ```
+
+</details>
