@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: matchledger-portfolio
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: 'off'
+    dockerCommand: >-
+      /bin/sh -c 'python -m scripts.prepare_deploy &&
+      exec uvicorn main:app --host 0.0.0.0 --port "${PORT:-8000}"'
+    envVars:
+      - key: PORT
+        value: '8000'
+      - key: ENVIRONMENT
+        value: production
+      - key: COOKIE_SECURE
+        value: 'true'
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: matchledger-portfolio-db
+          property: connectionString
+      - key: ML_ADMIN_EMAIL
+        sync: false
+      - key: ML_ADMIN_PASSWORD
+        sync: false
+      - key: ML_SEED_DEMO
+        value: 'true'
+
+databases:
+  - name: matchledger-portfolio-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: '17'
+    ipAllowList: []
