@@ -26,7 +26,7 @@ def smoke(page, tmp):
             issues=page.evaluate("""async () => (await axe.run(document, {
               runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}
             })).violations.map(v=>[v.id,v.nodes[0].target,v.nodes[0].failureSummary])""")
-            if issues: print(name, issues, flush=True)
+            assert not issues, (name, issues)
         assert not errors, errors
         print(name, 'ok', flush=True)
     def login(email):
@@ -100,6 +100,8 @@ def smoke(page, tmp):
     see('Checked both copies')
     see('1 of 2 steps approved')
     assert page.get_by_role('button',name='Approve',exact=True).is_disabled()
+    click('Invoices')
+    see('Awaiting second approval (1/2)')
     click('Vendors')
     click('Beacon Office')
     see('Invoice history')
@@ -132,13 +134,29 @@ def smoke(page, tmp):
             c.drawInlineImage(im,20,400,550,165)
         else:
             c.drawString(50,700,'Vendor: Beacon Office')
-            c.drawString(50,670,'Invoice number: 123456   Total 50200')
+            c.drawString(50,670,'Invoice number: 123456')
+            c.drawString(50,640,'Date: 2026-12-17')
+            c.drawString(50,610,'Desk Lamp 2 500 1000')
+            c.drawString(50,580,'GST: 180')
+            c.drawString(50,550,'Grand Total: 1180')
         c.save()
         files(path)
         see(path.name)
         click('Extract text')
         page.get_by_text('Review extracted text').wait_for(timeout=65000)
+        page.locator('[name=Vendor]').wait_for(timeout=105000)
         assert '123456' in page.locator('textarea').input_value()
+        if os.getenv('ML_LOCAL_AI'):
+            see('Local AI + source checks')
+        else:
+            see('Label suggestions only')
+        if not scanned:
+            assert page.get_by_label('Amount (₹)',exact=True).input_value()=='1000'
+            click('Add item')
+            page.get_by_label('Remove item 2').click()
+            page.set_viewport_size({'width':390,'height':844})
+            check('mobile-draft')
+            page.set_viewport_size({'width':1440,'height':960})
         page.fill('[name=Vendor]','Corrected')
         with page.expect_download() as d:
             click('Download reviewed fields')
@@ -156,6 +174,8 @@ def smoke(page, tmp):
     check('mobile-list')
     click('INV-1048')
     see('Review decision')
+    click('Explain this discrepancy')
+    page.get_by_text('The supplier billed for 500 units',exact=False).wait_for()
     check('mobile-detail')
 
 
