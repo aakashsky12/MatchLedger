@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import URL, create_engine, text
 
 import schemas as schema
+import intelligence
 from operations import audit, notify, index_batch, invoice_queue as project_queue
 from matching import documents, reconcile
 
@@ -485,6 +486,13 @@ def decide(number: int, line: int, request: Request, decision: dict):
         raise HTTPException(409, 'Another reviewer saved first. Reload the batch.') from error
     return {'status': outcome, 'revision': version+1}
 
+
+@app.post('/api/v1/documents/analyze', response_model=intelligence.Draft)
+async def analyze_document(request: Request, document: intelligence.Source):
+    current_user(request)
+    if not document.text.strip() or '\x00' in document.text:
+        raise HTTPException(422, 'Readable text required.')
+    return await intelligence.analyze(document.text)
 
 app.include_router(api,prefix='/api/v1')
 app.include_router(api,prefix='/api',include_in_schema=False)

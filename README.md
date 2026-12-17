@@ -2,6 +2,17 @@
 
 MatchLedger reconciles purchase orders, goods receipts and supplier invoices, then gives accounts payable a review queue for quantity and price exceptions. The app is built with FastAPI, SQLAlchemy, PostgreSQL or SQLite, and a React and TypeScript workspace.
 
+## Phase 3 | Invoice review
+
+Open Docker Desktop and launch `Start-MatchLedger-AI.cmd` on Windows. The first run downloads the Qwen2.5 0.5B Instruct Q4_K_M model (491 MB) and checks its SHA-256. The preview uses the existing matchledger-preview volume and opens http://127.0.0.1:8010. Use `Start-MatchLedger.cmd` for OCR and label extraction without AI.
+
+1. Sign in and choose Upload → Invoice PDF → Demo-Invoice.pdf → Extract text.
+2. Check the evidence against the PDF. Expect Harbor Office, INV-6721, 17 December 2026, two lines, ₹2,790 GST and ₹18,290 total. Model disagreements can trigger warnings even when the source value is correct.
+3. Edit any incorrect values and export a draft CSV. Review is mandatory. Extraction never approves or posts invoices. Use the reconciliation import for matching.
+4. Open a flagged invoice and select Explain this discrepancy. The explanation uses the matching engine's figures. A partial approval stays pending until the last assigned reviewer approves.
+
+The authenticated POST /api/v1/documents/analyze endpoint accepts OCR text. ML_LOCAL_AI=local uses llama.cpp on 127.0.0.1:8081 and ML_LOCAL_AI=compose uses the internal model service in ai.yaml. The default is rules only. The model sees up to 12,000 characters. Check long documents, split taxes and complex tables manually. Confidence reflects evidence and agreement, not a measured probability. Timeouts and malformed responses fall back to source parsing. No external inference API key is needed.
+
 ## React workspace
 
 Windows preview with Docker Desktop — double-click Start-MatchLedger.cmd. It starts a separate SQLite project on http://127.0.0.1:8010 with a fresh session secret on each launch. Stop matchledger-preview from Docker Desktop. Your main database and port 8000 are separate.
@@ -133,7 +144,7 @@ The old /api paths remain for pre-existing operations. All writes on both prefix
 
 Stop older writers and take an independent backup, especially for PostgreSQL. FastAPI runs Alembic at startup. To migrate separately, use `python -m alembic upgrade head` with the same environment as the server. The first upgrade from a file-based, unversioned Phase 1 SQLite ledger also creates a checked pre-phase2-*.sqlite3 snapshot beside the database. Keep backups private. To roll back, stop the server and restore the pre-upgrade backup with the old release. Never remove the preview volume during an upgrade.
 
-The Windows launcher reuses the Phase 1 preview volume. Sign in again after restarting. This release remains single-organization. The React dashboard loads all invoice pages for its charts and derived vendor risk scores. Notifications are in-app. AI extraction and production deployment are separate phases.
+The Windows launcher reuses the Phase 1 preview volume. Sign in again after restarting. This release remains single-organization. The React dashboard loads all invoice pages for its charts and derived vendor risk scores. Notifications are in-app. Production deployment remains pending.
 
 ## Verify
 

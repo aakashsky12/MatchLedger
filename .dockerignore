@@ -12,3 +12,6 @@ frontend/dist
 tests/
 *.patch
 *.cmd
+
+models/
+*.gguf

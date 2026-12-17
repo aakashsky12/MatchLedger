@@ -77,7 +77,8 @@ def install(app):
                         403, "Use the MatchLedger app or supply X-MatchLedger: 1."
                     )
                 ip = request.client.host if request.client else "unknown"
-                pdf = path.endswith("/documents/extract")
+                analysis = path.endswith("/documents/analyze")
+                pdf = path.endswith("/documents/extract") or analysis
                 auth = path.endswith(("/auth/login", "/auth/register"))
                 bucket, count = (
                     ("auth", 15) if auth else ("pdf", 8) if pdf else ("write", 120)
@@ -89,7 +90,13 @@ def install(app):
                         headers={"Retry-After": "60"},
                     )
                 limit = (
-                    8388608 if pdf else 512000 if path.endswith("/batches") else 32768
+                    256000
+                    if analysis
+                    else 8388608
+                    if pdf
+                    else 512000
+                    if path.endswith("/batches")
+                    else 32768
                 )
                 length = request.headers.get("content-length", "0")
                 if not length.isdecimal() or len(length) > 10 or int(length) > limit:
