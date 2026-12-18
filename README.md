@@ -4,10 +4,6 @@ MatchLedger checks supplier bills before a company pays them. It compares **what
 
 **Example:** You order 100 laptops and receive 90. The bill lists all 100. MatchLedger flags the 10 that haven't arrived.
 
-## Watch the demo
-
-[Watch the MatchLedger Phase 5 demo (MP4)](MatchLedger-Phase5-Demo.mp4). See how MatchLedger flags a bill for 100 laptops when only 90 arrived, then keeps the original on record as the corrected bill is approved.
-
 ## What each phase added
 
 | Phase | What changed |
