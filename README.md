@@ -2,6 +2,10 @@
 
 MatchLedger reconciles purchase orders, goods receipts and supplier invoices, then gives accounts payable a review queue for quantity and price exceptions. The app is built with FastAPI, SQLAlchemy, PostgreSQL or SQLite, and a responsive HTML dashboard.
 
+## Watch the demo
+
+[Watch the MatchLedger demo (MP4)](MatchLedger-Phase5-Demo.mp4) to see a flagged invoice corrected and approved in the Phase 5 build.
+
 ## Start locally
 
 Python 3.11 or newer is recommended. In PowerShell:
